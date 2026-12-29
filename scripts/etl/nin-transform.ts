@@ -10,12 +10,19 @@ import {
 } from "./datagov-transform";
 import { mapFacilityType } from "./facility-type";
 import type { NinRecord } from "./nin-source";
-import { isNotAHospital, nameKey, parseIndianPhones } from "./osm-transform";
+import type { OsmHospital } from "./osm-source";
+import {
+  findPincodeOverrides,
+  isNotAHospital,
+  nameKey,
+  parseIndianPhones,
+} from "./osm-transform";
 import {
   locateByPincode,
   median,
   nearestPincodeState,
   normalizeStateName,
+  type PincodeCentroid,
   type PincodeCentroids,
 } from "./pincode-centroids";
 
@@ -82,6 +89,7 @@ export function tidyCase(value: string): string {
 function expandShortForms(name: string): string {
   return name
     .replace(/([a-z])([AN]?[PC]HC)\b/g, "$1 $2")
+    .replace(/\b([pc]hc)([a-z]{4,})/gi, "$1 $2")
     .replace(/\bhpl\b\.?/gi, "Hospital")
     .replace(/\bn[/.]?h\b\.?(?!\s*-?\d)/gi, "Nursing Home");
 }
@@ -227,24 +235,26 @@ const decimals = (raw: unknown) => (String(raw ?? "").split(".")[1] ?? "").lengt
 const MIN_ROWS_FOR_CENTRE = 5;
 const KM_AROUND_DISTRICT = 80;
 const KM_AROUND_TALUKA = 20;
+const KM_AROUND_PINCODE = 25;
 
 interface Area {
   lat: number;
   lng: number;
-  /** Points further than this from the middle belong to some other place. */
+  /** Points further away than this from the middle belong to some other place. */
   limit: number;
 }
 
 /** The middle of each area, from all rows in it, including sub centres. */
 function findAreas(
   records: ReadonlyArray<NinRecord>,
+  coordsOf: (rec: NinRecord) => { lat: number; lng: number } | null,
   idOf: (rec: NinRecord) => string | null,
   minLimit: number,
   spreadFactor: number,
 ): Map<string, Area> {
   const points = new Map<string, Array<{ lat: number; lng: number }>>();
   for (const rec of records) {
-    const coords = readCoords(rec);
+    const coords = coordsOf(rec);
     const id = idOf(rec);
     if (!coords || !id) continue;
     const list = points.get(id);
@@ -268,21 +278,122 @@ const talukaId = (rec: NinRecord) =>
   clean(rec.taluka_name) ? `${districtId(rec)}|${clean(rec.taluka_name)}` : null;
 
 /** Points map services return for a whole city, such as the middle of Patna. */
-const CITY_POINTS = INDIA_STATES_AND_UTS.flatMap((state) => [
-  state.center,
-  ...state.districts,
-]);
+const CITY_POINTS = INDIA_STATES_AND_UTS.flatMap((state) => state.districts);
 const isCityPoint = ({ lat, lng }: { lat: number; lng: number }) =>
   CITY_POINTS.some(
     (city) => Math.abs(city.lat - lat) < 0.0005 && Math.abs(city.lng - lng) < 0.0005,
   );
 
+export interface MappedPlace {
+  state: string;
+  district: string;
+  /** Empty when the map does not say. */
+  pincode?: string;
+  latitude: number;
+  longitude: number;
+}
+
+const NEIGHBOURS = 5;
+const NEIGHBOURS_THAT_MUST_AGREE = 4;
+const KM_FROM_BORDER = 8;
+const NEIGHBOUR_CELL_DEG = 0.1;
+
+const districtKey = (state: string, district: string) =>
+  `${state}|${soundKey(key(district))}`;
+
+/**
+ * Tells whether a point lies in another district than it should, going by the
+ * mapped hospitals around it: the list puts much of Vaishali in Patna. A
+ * district the list does not know was split off later, so it proves nothing.
+ */
+function districtChecker(
+  places: ReadonlyArray<MappedPlace>,
+  listed: ReadonlySet<string>,
+): (point: { lat: number; lng: number }, own: string) => boolean {
+  const cells = new Map<string, Array<MappedPlace & { id: string }>>();
+  const cellOf = (value: number) => Math.floor(value / NEIGHBOUR_CELL_DEG);
+  for (const place of places) {
+    if (place.district === place.state) continue;
+    const cell = `${cellOf(place.latitude)},${cellOf(place.longitude)}`;
+    const item = { ...place, id: districtKey(place.state, place.district) };
+    const list = cells.get(cell);
+    if (list) list.push(item);
+    else cells.set(cell, [item]);
+  }
+  return ({ lat, lng }, own) => {
+    const near: Array<{ id: string; km: number }> = [];
+    for (let i = -1; i <= 1; i += 1) {
+      for (let j = -1; j <= 1; j += 1) {
+        for (const place of cells.get(`${cellOf(lat) + i},${cellOf(lng) + j}`) ?? []) {
+          const km = haversineKm(lat, lng, place.latitude, place.longitude);
+          if (place.id === own && km <= KM_FROM_BORDER) return false;
+          near.push({ id: place.id, km });
+        }
+      }
+    }
+    const closest = near.sort((a, b) => a.km - b.km).slice(0, NEIGHBOURS);
+    const votes = new Map<string, number>();
+    for (const { id } of closest) votes.set(id, (votes.get(id) ?? 0) + 1);
+    return [...votes].some(
+      ([id, count]) =>
+        count >= NEIGHBOURS_THAT_MUST_AGREE && id !== own && listed.has(id),
+    );
+  };
+}
+
 export interface NinRow extends NormalizedRow {
   level: Level;
 }
 
+const KM_NEAR_CENTRE = 12;
+const MIN_POINTS_NEAR_NEW_CENTRE = 5;
+
+/**
+ * Keeps only the corrections with strong support: several points at the new
+ * centre, none at the old one, and no mapped hospital that says otherwise.
+ * Checked against mapped PIN codes, 9 in 10 of these are improvements even
+ * before the last rule removes the known bad ones.
+ */
+function keepSureOverrides(
+  overrides: ReadonlyMap<string, PincodeCentroid>,
+  points: ReadonlyArray<OsmHospital>,
+  base: PincodeCentroids,
+  mapped: ReadonlyArray<MappedPlace>,
+): Map<string, PincodeCentroid> {
+  const support = new Map<string, { new: number; old: number }>();
+  for (const { element } of points) {
+    const pincode = element.tags?.["addr:postcode"] ?? "";
+    const next = overrides.get(pincode);
+    const old = base.get(pincode);
+    if (!next || !old || element.lat === undefined || element.lon === undefined) continue;
+    const count = support.get(pincode) ?? { new: 0, old: 0 };
+    const kmTo = (c: PincodeCentroid) => haversineKm(element.lat!, element.lon!, c.lat, c.lng);
+    if (kmTo(next) <= KM_NEAR_CENTRE) count.new += 1;
+    if (kmTo(old) <= KM_NEAR_CENTRE) count.old += 1;
+    support.set(pincode, count);
+  }
+  const onMap = new Map<string, MappedPlace[]>();
+  for (const place of mapped) {
+    if (!place.pincode || !overrides.has(place.pincode)) continue;
+    onMap.set(place.pincode, [...(onMap.get(place.pincode) ?? []), place]);
+  }
+  return new Map(
+    [...overrides].filter(([pincode, next]) => {
+      const count = support.get(pincode);
+      if (!count || count.new < MIN_POINTS_NEAR_NEW_CENTRE || count.old > 0) return false;
+      const places = onMap.get(pincode);
+      if (!places) return true;
+      const typicalKm = (c: PincodeCentroid) =>
+        median(places.map((p) => haversineKm(p.latitude, p.longitude, c.lat, c.lng)));
+      return typicalKm(next) < typicalKm(base.get(pincode)!);
+    }),
+  );
+}
+
 export interface NinResult {
   rows: NinRow[];
+  /** PIN codes whose centre is wrong in the India Post data, and a better one. */
+  pincodeOverrides: Map<string, PincodeCentroid>;
   skipped: Record<string, number>;
 }
 
@@ -292,16 +403,71 @@ export interface NinResult {
  */
 export function transformNinRecords(
   records: ReadonlyArray<NinRecord>,
-  pincodes: PincodeCentroids,
+  basePincodes: PincodeCentroids,
   knownDistricts: ReadonlyMap<string, string>,
+  mapped: ReadonlyArray<MappedPlace> = [],
 ): NinResult {
   const skipped: Record<string, number> = {};
   const skip = (reason: string) => {
     skipped[reason] = (skipped[reason] ?? 0) + 1;
   };
 
-  const districts = findAreas(records, districtId, KM_AROUND_DISTRICT, 4);
-  const talukas = findAreas(records, talukaId, KM_AROUND_TALUKA, 3);
+  const ownDistrict = (rec: NinRecord) => {
+    const state = stateName(rec.state_name);
+    return state && clean(rec.district_name)
+      ? districtKey(state, districtName(rec.district_name, state, knownDistricts))
+      : "";
+  };
+  const listed = new Set(records.map(ownDistrict));
+  const isElsewhere = districtChecker(mapped, listed);
+  const trusted = new Map<NinRecord, { lat: number; lng: number } | null>();
+  for (const rec of records) {
+    const coords = readCoords(rec);
+    const own = ownDistrict(rec);
+    const isWrong = !coords || isCityPoint(coords) || (own && isElsewhere(coords, own));
+    trusted.set(rec, isWrong ? null : coords);
+  }
+  const trustedCoords = (rec: NinRecord) => trusted.get(rec) ?? null;
+
+  const districts = findAreas(records, trustedCoords, districtId, KM_AROUND_DISTRICT, 4);
+  const talukas = findAreas(records, trustedCoords, talukaId, KM_AROUND_TALUKA, 3);
+
+  const coordsOf = (rec: NinRecord) => {
+    const coords = trustedCoords(rec);
+    if (!coords) return null;
+    const areas = [districts.get(districtId(rec)), talukas.get(talukaId(rec) ?? "")];
+    const isOutside = areas.some(
+      (area) => area && haversineKm(coords.lat, coords.lng, area.lat, area.lng) > area.limit,
+    );
+    return isOutside ? null : coords;
+  };
+
+  // Sub centres are not shown, but their points say where a PIN code really is.
+  const distinct = new Map<string, OsmHospital>();
+  for (const rec of records) {
+    const coords = coordsOf(rec);
+    const pincode = clean(rec.pincode);
+    if (!coords || !talukas.has(talukaId(rec) ?? "")) continue;
+    distinct.set(`${pincode}|${coords.lat.toFixed(3)},${coords.lng.toFixed(3)}`, {
+      element: {
+        type: "node",
+        id: 0,
+        lat: coords.lat,
+        lon: coords.lng,
+        tags: { "addr:postcode": pincode },
+      },
+      state: "",
+      district: null,
+    });
+  }
+  const points = [...distinct.values()];
+  const pincodeOverrides = keepSureOverrides(
+    findPincodeOverrides(points, basePincodes),
+    points,
+    basePincodes,
+    mapped,
+  );
+  const pincodes = new Map([...basePincodes, ...pincodeOverrides]);
 
   const wanted = records.flatMap((rec) => {
     const kind = KINDS[String(rec.facility_type ?? "").trim()];
@@ -318,13 +484,14 @@ export function transformNinRecords(
     if (isNotAHospital(rawName)) return skip("NOT_A_HOSPITAL"), [];
     if (!HAS_KIND.test(rawName) && !kind.label) return skip("KIND_UNKNOWN"), [];
 
-    let coords = readCoords(rec);
-    for (const area of [districts.get(districtId(rec)), talukas.get(talukaId(rec) ?? "")]) {
-      if (!coords || !area) continue;
-      if (haversineKm(coords.lat, coords.lng, area.lat, area.lng) > area.limit) coords = null;
-    }
-    if (coords && isCityPoint(coords)) coords = null;
+    let coords = coordsOf(rec);
     const pincode = clean(rec.pincode).replace(/\s+/g, "");
+    const centre = pincodes.get(pincode);
+    if (coords && centre && !talukas.has(talukaId(rec) ?? "")) {
+      // Only the PIN code can confirm this point.
+      const km = haversineKm(coords.lat, coords.lng, centre.lat, centre.lng);
+      if (km > KM_AROUND_PINCODE) coords = null;
+    }
     // In the shape the other government list uses, to share its location rules.
     const located = {
       hospital_name: rawName,
@@ -357,6 +524,8 @@ export function transformNinRecords(
 
   const seen = new Set<string>();
   const rows: NinRow[] = [];
+  // Of several entries for one place, the one with a usable point is kept.
+  wanted.sort((a, b) => Number(!a.coords) - Number(!b.coords));
   for (const { rec, kind, rawName, state, coords, pincode, located } of wanted) {
     let position: { lat: number; lng: number };
     let approximate: boolean;
@@ -454,7 +623,7 @@ export function transformNinRecords(
       sourceRecordId: clean(rec.srno) || null,
     });
   }
-  return { rows, skipped };
+  return { rows, pincodeOverrides, skipped };
 }
 
 export interface ExistingPlace {

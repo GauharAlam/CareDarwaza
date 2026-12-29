@@ -104,6 +104,40 @@ describe("transformNinRecords", () => {
     expect(shared.map((row) => row.locationApproximate)).toEqual([true, true]);
   });
 
+  it("keeps the entry with a usable point when a place is listed twice", () => {
+    const { rows } = run(record({ latitude: "0", longitude: "0" }), record({ health_facility_name: "chckunda" }));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ latitude: 25.7123, locationApproximate: false });
+  });
+
+  it("moves a PIN code centre that its own villages contradict", () => {
+    const wrong = new Map([["230204", { lat: 25.922, lng: 81.99, state: "uttar pradesh" }]]);
+    const villages = [1, 2, 3, 4, 5].map((i) =>
+      record({ facility_type: "SubCentre", latitude: 25.7123 + i / 500, longitude: 81.5123 }),
+    );
+    const { rows, pincodeOverrides } = transformNinRecords(
+      [...villages, record({ latitude: "0", longitude: "0" })],
+      wrong,
+      new Map(),
+    );
+    expect(pincodeOverrides.get("230204")?.lng).toBeCloseTo(81.5123, 3);
+    expect(rows[0]?.longitude).toBeCloseTo(81.5123, 3);
+  });
+
+  it("does not believe the middle of Patna for a village in Vaishali", () => {
+    const patna = new Map([["844111", { lat: 25.8, lng: 85.3, state: "bihar" }]]);
+    const { rows } = transformNinRecords(
+      [
+        record({ state_name: "Bihar", district_name: "Vaishali", taluka_name: "Belsar", pincode: 844111, latitude: 25.59115, longitude: 85.1389 }),
+        record({ state_name: "Bihar", district_name: "Patna", facility_type: "SubCentre" }),
+      ],
+      patna,
+      new Map(),
+      [0, 1, 2, 3, 4].map((i) => ({ state: "Bihar", district: "Patna", latitude: 25.59 + i / 100, longitude: 85.13 })),
+    );
+    expect(rows[0]).toMatchObject({ latitude: 25.8, locationApproximate: true });
+  });
+
   it("drops a phone number that several facilities share", () => {
     const { rows } = run(
       record(),

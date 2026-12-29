@@ -9,6 +9,7 @@ import {
   matchExisting,
   transformOsmHospital,
 } from "./osm-transform";
+import { applyPincodeOverrides } from "./pincode-overrides";
 import { loadPincodeCentroids } from "./pincode-centroids";
 import { upsertFacilities } from "./upsert-facilities";
 import { applyWebsitePhones } from "./website-phones";
@@ -60,26 +61,6 @@ async function enrichExisting(
       WHERE f."id" = v.id
     `);
   }
-}
-
-/** Moves approximate hospitals whose PIN code centre was wrong. */
-async function applyPincodeOverrides(
-  prisma: PrismaClient,
-  overrides: ReturnType<typeof findPincodeOverrides>,
-): Promise<number> {
-  if (overrides.size === 0) return 0;
-  return prisma.$executeRaw(Prisma.sql`
-    UPDATE "facilities" f
-    SET "latitude" = v.lat, "longitude" = v.lng, "updated_at" = NOW()
-    FROM (VALUES ${Prisma.join(
-      [...overrides].map(
-        ([pincode, c]) => Prisma.sql`(
-          ${pincode}::text, ${c.lat}::double precision, ${c.lng}::double precision
-        )`,
-      ),
-    )}) AS v(pincode, lat, lng)
-    WHERE f."pincode" = v.pincode AND f."location_approximate"
-  `);
 }
 
 /**

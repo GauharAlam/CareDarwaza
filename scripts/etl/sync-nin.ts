@@ -8,6 +8,7 @@ import {
   transformNinRecords,
   type NinRow,
 } from "./nin-transform";
+import { applyPincodeOverrides } from "./pincode-overrides";
 import { loadPincodeCentroids } from "./pincode-centroids";
 import { upsertFacilities } from "./upsert-facilities";
 
@@ -94,15 +95,23 @@ async function main(): Promise<void> {
       },
       orderBy: { id: "asc" },
     });
-    const { rows, skipped } = transformNinRecords(
+    const { rows, pincodeOverrides, skipped } = transformNinRecords(
       records,
       loadPincodeCentroids(),
       districtLookup(existing),
+      existing.filter((facility) => facility.id.startsWith("fac_osm_")),
     );
-    const { same, covered, added } = matchPlaces(existing, rows);
+    const moved = existing.map((facility) => {
+      const centre = facility.locationApproximate && pincodeOverrides.get(facility.pincode);
+      return centre
+        ? { ...facility, latitude: centre.lat, longitude: centre.lng }
+        : facility;
+    });
+    const { same, covered, added } = matchPlaces(moved, rows);
 
     let removed = 0;
     if (!dryRun) {
+      await applyPincodeOverrides(prisma, pincodeOverrides);
       await enrichExisting(prisma, same);
       for (const chunk of chunks(added)) {
         await upsertFacilities(prisma, chunk, {
@@ -132,6 +141,7 @@ async function main(): Promise<void> {
         read: records.length,
         usable: rows.length,
         skipped,
+        pincodeCentresCorrected: pincodeOverrides.size,
         matchedExisting: same.size,
         alreadyCovered: covered.length,
         added: added.length,
