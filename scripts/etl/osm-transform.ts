@@ -83,11 +83,13 @@ export function transformOsmElement(
   if (!name || lat === undefined || lng === undefined) return null;
   if (!isValidIndiaCoords(lat, lng) || NOT_FOR_PEOPLE.test(name)) return null;
 
-  // Left empty when missing or not a Delhi PIN: never fill in a guess.
   const rawPincode = clean(tags["addr:postcode"]).replace(/\s+/g, "");
-  const pincode = locateByPincode(pincodes, rawPincode, "Delhi").ok
-    ? rawPincode
-    : "";
+  const area = locateByPincode(pincodes, rawPincode, "Delhi");
+  // The address is in Noida or Faridabad but the point is in Delhi, so the
+  // position cannot be trusted. Such entries also included a software company.
+  if (!area.ok && area.reason === "PINCODE_STATE_MISMATCH") return null;
+  // Left empty when missing or invalid: never fill in a guess.
+  const pincode = area.ok ? rawPincode : "";
   const address =
     clean(tags["addr:full"]) ||
     [tags["addr:housenumber"], tags["addr:street"], tags["addr:suburb"]]

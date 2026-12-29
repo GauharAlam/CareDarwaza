@@ -39,11 +39,11 @@ describe("OpenStreetMap Delhi import", () => {
     });
   });
 
-  it("drops PIN codes that are not in Delhi instead of showing them", () => {
+  it("skips places whose address is in another state, and drops invalid PINs", () => {
     const pin = (value: string) =>
       transformOsmElement(element({ "addr:postcode": value }), pincodes)?.pincode;
     expect(pin("110 025")).toBe("110025");
-    expect(pin("201301")).toBe("");
+    expect(pin("201301")).toBeUndefined();
     expect(pin("1243")).toBe("");
   });
 
