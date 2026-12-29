@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" fill="none">
+  <!-- BrandHeader logo without its thin details, which blur at 16px -->
+  <rect width="44" height="44" rx="10" fill="#0F1E3D"/>
+  <path d="M8 38V21C8 13.268 14.268 7 22 7C29.732 7 36 13.268 36 21V38" stroke="#E3ECF7" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M22 17V33M14 25H30" stroke="#F97316" stroke-width="6" stroke-linecap="round"/>
+</svg>
