@@ -31,7 +31,7 @@ test.describe("CareDarwaza E2E verification suite", () => {
     await expect(
       page.getByRole("heading", { name: /डॉक्टर का.*पंजीकरण/i }),
     ).toBeVisible();
-    await expect(page.getByText(/सक्रिय \/ 1,850 सेल|सक्रिय/)).toBeVisible();
+    await expect(page.getByText(/अस्पताल · [\d,]+ क्षेत्र/)).toBeVisible();
 
     // Toggle English-only display mode
     await page.getByRole("button", { name: "English only" }).click();
@@ -123,7 +123,7 @@ test.describe("CareDarwaza E2E verification suite", () => {
     await expect(canvas).toBeVisible();
 
     // Wait briefly for live /api/map/grid cells to draw
-    await expect(page.getByText(/\d+ hubs \/ 1,?850 cells/)).toBeVisible();
+    await expect(page.getByText(/hospitals in [\d,]+ areas/)).toBeVisible();
     const box = await canvas.boundingBox();
     expect(box).not.toBeNull();
     if (!box) return;
@@ -138,7 +138,7 @@ test.describe("CareDarwaza E2E verification suite", () => {
         const tooltip = page.getByRole("tooltip");
         if (await tooltip.isVisible().catch(() => false)) {
           const text = await tooltip.innerText();
-          if (/Facilities\s+[1-9]/.test(text)) {
+          if (/Hospitals\s+[1-9]/.test(text)) {
             await page.mouse.click(x, y);
             clicked = true;
           }

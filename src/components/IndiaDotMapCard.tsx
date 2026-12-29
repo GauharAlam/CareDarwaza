@@ -12,7 +12,6 @@ export interface IndiaDotMapCardProps {
   displayLang: DisplayLang;
   mode: DiscoveryMode;
   cells: ReadonlyArray<MapGridCellDto>;
-  totalCells?: number;
   isLoading?: boolean;
   isFetching?: boolean;
   errorMessage?: string | null;
@@ -24,13 +23,51 @@ export interface IndiaDotMapCardProps {
   onRegionChange: (regionId: string) => void;
 }
 
+const MAP_PADDING = 10;
+const CELL_LAT_DEG = 25 / 110.574;
+
 interface ProjectedTarget {
   cell: MapGridCellDto;
   x: number;
   y: number;
   populated: boolean;
   hasBlood: boolean;
-  radius: number;
+}
+
+/**
+ * One hue from dim to bright, checked for contrast on the card background.
+ * Dots keep one size: sizing them by count made neighbours cover each other.
+ */
+const DENSITY_STEPS = [
+  { min: 1, label: "1–4", color: "#2B6F80" },
+  { min: 5, label: "5–24", color: "#2FA196" },
+  { min: 25, label: "25–99", color: "#5EDCC8" },
+  { min: 100, label: "100+", color: "#D5FFF5" },
+] as const;
+const BLOOD_COLOR = "#F43F5E";
+const EMPTY_AREA_COLOR = "rgba(148, 179, 214, 0.2)";
+
+function densityStep(count: number): number {
+  let step = 0;
+  DENSITY_STEPS.forEach(({ min }, index) => {
+    if (count >= min) step = index;
+  });
+  return step;
+}
+
+function fillDots(
+  ctx: CanvasRenderingContext2D,
+  dots: Iterable<{ x: number; y: number }>,
+  radius: number,
+  color: string,
+): void {
+  ctx.beginPath();
+  for (const { x, y } of dots) {
+    ctx.moveTo(x + radius, y);
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+  }
+  ctx.fillStyle = color;
+  ctx.fill();
 }
 
 function projectCoord(
@@ -63,7 +100,6 @@ export function IndiaDotMapCard({
   displayLang,
   mode,
   cells,
-  totalCells,
   isLoading = false,
   isFetching = false,
   errorMessage = null,
@@ -86,7 +122,7 @@ export function IndiaDotMapCard({
     y: number;
   } | null>(null);
 
-  const fallbackSilhouette = React.useMemo(() => getIndiaSilhouetteDots(), []);
+  const silhouette = React.useMemo(() => getIndiaSilhouetteDots(), []);
 
   const regionBounds = React.useMemo(() => {
     const preset =
@@ -126,80 +162,50 @@ export function IndiaDotMapCard({
     return () => observer.disconnect();
   }, []);
 
-  // Pre-compute projected coordinates for ALL live grid cells within viewport
-  const { visibleTargets, populatedTargets, unpopulatedTargets, populatedCount } =
-    React.useMemo(() => {
-      const padding = activeRegionId === "all" ? 18 : 26;
-      const visible: ProjectedTarget[] = [];
-      const populatedList: ProjectedTarget[] = [];
-      const unpopulatedList: ProjectedTarget[] = [];
-      let popTotal = 0;
+  const { visibleTargets, emptyDots, dotRadius } = React.useMemo(() => {
+    const project = (lat: number, lng: number) =>
+      projectCoord(
+        lat,
+        lng,
+        regionBounds,
+        size.width,
+        size.height,
+        MAP_PADDING,
+      );
+    const isOnCard = ({ x, y }: { x: number; y: number }) =>
+      x > -8 && x < size.width + 8 && y > -8 && y < size.height + 8;
 
-      for (const cell of cells) {
-        const bloodUnits = cell.matchingBloodUnits ?? 0;
-        const hasBlood = cell.bloodBankCount > 0 || bloodUnits > 0;
-        const populated = cell.facilityCount > 0 || hasBlood;
-        if (populated) popTotal += 1;
+    const visible: ProjectedTarget[] = [];
+    const populatedIds = new Set<string>();
+    for (const cell of cells) {
+      const hasBlood =
+        cell.bloodBankCount > 0 || (cell.matchingBloodUnits ?? 0) > 0;
+      const populated = cell.facilityCount > 0 || hasBlood;
+      if (populated) populatedIds.add(cell.cellId);
+      const p = project(cell.centerLat, cell.centerLng);
+      if (isOnCard(p)) visible.push({ cell, ...p, populated, hasBlood });
+    }
 
-        const p = projectCoord(
-          cell.centerLat,
-          cell.centerLng,
-          regionBounds,
-          size.width,
-          size.height,
-          padding,
-        );
-        if (
-          p.x < -14 ||
-          p.x > size.width + 14 ||
-          p.y < -14 ||
-          p.y > size.height + 14
-        ) {
-          continue;
-        }
+    // Neighbouring cell centres are this far apart, so dots can never touch.
+    const spacing = Math.abs(project(20, 78).y - project(20 + CELL_LAT_DEG, 78).y);
+    return {
+      visibleTargets: visible,
+      emptyDots: silhouette
+        .filter(
+          (dot) =>
+            !populatedIds.has(dot.cellId) &&
+            dot.lat >= regionBounds.minLat &&
+            dot.lat <= regionBounds.maxLat &&
+            dot.lng >= regionBounds.minLng &&
+            dot.lng <= regionBounds.maxLng,
+        )
+        .map((dot) => project(dot.lat, dot.lng))
+        .filter(isOnCard),
+      dotRadius: Math.min(spacing * 0.43, 6),
+    };
+  }, [cells, silhouette, regionBounds, size.width, size.height]);
 
-        const baseRadius =
-          activeRegionId === "all"
-            ? size.width < 360
-              ? 1.25
-              : 1.48
-            : 2.0;
-        const radius = populated
-          ? Math.min(
-              7.2,
-              (activeRegionId === "all" ? 2.85 : 3.4) +
-                Math.log10(Math.max(cell.facilityCount, bloodUnits > 0 ? 1 : 0) + 1) *
-                  3.5,
-            )
-          : cell.isIsland
-            ? baseRadius * 1.25
-            : baseRadius;
-
-        const target: ProjectedTarget = {
-          cell,
-          x: p.x,
-          y: p.y,
-          populated,
-          hasBlood,
-          radius,
-        };
-        visible.push(target);
-        if (populated) {
-          populatedList.push(target);
-        } else {
-          unpopulatedList.push(target);
-        }
-      }
-
-      return {
-        visibleTargets: visible,
-        populatedTargets: populatedList,
-        unpopulatedTargets: unpopulatedList,
-        populatedCount: popTotal,
-      };
-    }, [cells, regionBounds, size.width, size.height, activeRegionId]);
-
-  // HiDPI 2.0x+ DPR-scaled batched canvas draw (+ pulse ring when a cell is selected)
+  // HiDPI canvas draw (+ pulse ring when a cell is selected)
   React.useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -216,243 +222,73 @@ export function IndiaDotMapCard({
       "(prefers-reduced-motion: reduce)",
     ).matches;
 
+    const populated = visibleTargets.filter((t) => t.populated);
+    const byStep = DENSITY_STEPS.map((_, step) =>
+      populated.filter((t) => densityStep(t.cell.facilityCount) === step),
+    );
+    const active = visibleTargets.find((t) => t.cell.cellId === selectedCellId);
+    const hovered = visibleTargets.find(
+      (t) => t.cell.cellId === hoveredTarget?.cell.cellId,
+    );
+
     let rafId = 0;
+
+    const strokeRing = (
+      { x, y }: ProjectedTarget,
+      radius: number,
+      color: string,
+      lineWidth: number,
+    ) => {
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lineWidth;
+      ctx.stroke();
+    };
 
     const drawFrame = (timestamp: number) => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, size.width, size.height);
 
-      // Subtle atmospheric radial gradient behind India dot-matrix
-      const bgGrad = ctx.createRadialGradient(
-        size.width * 0.5,
-        size.height * 0.48,
-        12,
-        size.width * 0.5,
-        size.height * 0.48,
-        Math.max(size.width, size.height) * 0.62,
-      );
-      bgGrad.addColorStop(0, "rgba(30, 53, 97, 0.55)");
-      bgGrad.addColorStop(1, "rgba(22, 41, 77, 0)");
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, size.width, size.height);
-
-      const padding = activeRegionId === "all" ? 18 : 26;
-
-      // Subtle coordinate graticule lines for editorial precision
-      ctx.strokeStyle = "rgba(227, 236, 247, 0.055)";
-      ctx.lineWidth = 1;
-      for (const latLine of [10, 15, 20, 25, 30, 35]) {
-        if (latLine < regionBounds.minLat || latLine > regionBounds.maxLat) continue;
-        const p1 = projectCoord(
-          latLine,
-          regionBounds.minLng,
-          regionBounds,
-          size.width,
-          size.height,
-          padding,
+      fillDots(ctx, emptyDots, dotRadius * 0.75, EMPTY_AREA_COLOR);
+      byStep.forEach((targets, step) => {
+        fillDots(ctx, targets, dotRadius, DENSITY_STEPS[step]!.color);
+      });
+      if (mode === "blood") {
+        fillDots(
+          ctx,
+          populated.filter((t) => t.hasBlood),
+          dotRadius,
+          BLOOD_COLOR,
         );
-        const p2 = projectCoord(
-          latLine,
-          regionBounds.maxLng,
-          regionBounds,
-          size.width,
-          size.height,
-          padding,
-        );
-        ctx.beginPath();
-        ctx.moveTo(0, p1.y);
-        ctx.lineTo(size.width, p2.y);
-        ctx.stroke();
       }
 
-      if (visibleTargets.length === 0) {
-        // Initial placeholder matrix before live /api/map/grid finishes loading
-        const baseDotR = activeRegionId === "all" ? 1.55 : 2.15;
-        ctx.beginPath();
-        for (const dot of fallbackSilhouette) {
-          if (dot.isIsland) continue;
-          const p = projectCoord(
-            dot.lat,
-            dot.lng,
-            regionBounds,
-            size.width,
-            size.height,
-            padding,
+      if (hovered) strokeRing(hovered, dotRadius + 3, "#FFFFFF", 1.5);
+      if (active) {
+        strokeRing(active, dotRadius + 4, "#F97316", 2);
+        if (!prefersReducedMotion) {
+          const phase = (timestamp / 1400) % 1;
+          strokeRing(
+            active,
+            dotRadius + 5 + phase * 11,
+            `rgba(249, 115, 22, ${((1 - phase) * 0.88).toFixed(3)})`,
+            2,
           );
-          if (p.x < -8 || p.x > size.width + 8 || p.y < -8 || p.y > size.height + 8) {
-            continue;
-          }
-          ctx.moveTo(p.x + baseDotR, p.y);
-          ctx.arc(p.x, p.y, baseDotR, 0, Math.PI * 2);
+          rafId = window.requestAnimationFrame(drawFrame);
         }
-        ctx.fillStyle = "rgba(148, 179, 214, 0.22)";
-        ctx.fill();
-
-        ctx.beginPath();
-        const islR = baseDotR * 1.2;
-        for (const dot of fallbackSilhouette) {
-          if (!dot.isIsland) continue;
-          const p = projectCoord(
-            dot.lat,
-            dot.lng,
-            regionBounds,
-            size.width,
-            size.height,
-            padding,
-          );
-          if (p.x < -8 || p.x > size.width + 8 || p.y < -8 || p.y > size.height + 8) {
-            continue;
-          }
-          ctx.moveTo(p.x + islR, p.y);
-          ctx.arc(p.x, p.y, islR, 0, Math.PI * 2);
-        }
-        ctx.fillStyle = "rgba(20, 184, 166, 0.34)";
-        ctx.fill();
-      } else {
-        // Layer 1: Batched unpopulated mainland 25 km grid cells (subtle cool dot)
-        ctx.beginPath();
-        for (const t of unpopulatedTargets) {
-          if (t.cell.isIsland) continue;
-          ctx.moveTo(t.x + t.radius, t.y);
-          ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2);
-        }
-        ctx.fillStyle = "rgba(148, 179, 214, 0.26)";
-        ctx.fill();
-
-        // Layer 2: Batched unpopulated island cells (Lakshadweep & A&N)
-        ctx.beginPath();
-        for (const t of unpopulatedTargets) {
-          if (!t.cell.isIsland) continue;
-          ctx.moveTo(t.x + t.radius, t.y);
-          ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2);
-        }
-        ctx.fillStyle = "rgba(20, 184, 166, 0.42)";
-        ctx.fill();
-      }
-
-      // Subtle labels for Lakshadweep & A&N in All-India view
-      if (activeRegionId === "all") {
-        ctx.font = '600 9px "Plus Jakarta Sans", system-ui, sans-serif';
-        ctx.fillStyle = "rgba(227, 236, 247, 0.62)";
-        const ldPos = projectCoord(
-          9.6,
-          70.6,
-          regionBounds,
-          size.width,
-          size.height,
-          padding,
-        );
-        ctx.textAlign = "right";
-        ctx.fillText("LD", Math.max(ldPos.x + 12, 18), ldPos.y + 4);
-        const anPos = projectCoord(
-          10.0,
-          94.3,
-          regionBounds,
-          size.width,
-          size.height,
-          padding,
-        );
-        ctx.textAlign = "left";
-        ctx.fillText("A&N", Math.min(anPos.x - 4, size.width - 28), anPos.y + 4);
-      }
-
-      // Layer 3: Populated hubs (verified hubs #14B8A6, blood centres #F43F5E)
-      const pulsePhase = prefersReducedMotion ? 0.5 : (timestamp / 1400) % 1;
-
-      for (const t of populatedTargets) {
-        const isSelected = t.cell.cellId === selectedCellId;
-        const isHovered = hoveredTarget?.cell.cellId === t.cell.cellId;
-        const r = t.radius + (isHovered ? 1.15 : 0);
-
-        // Soft outer halo
-        ctx.beginPath();
-        ctx.arc(t.x, t.y, r + 3.0, 0, Math.PI * 2);
-        ctx.fillStyle =
-          t.hasBlood && mode === "blood"
-            ? "rgba(244, 63, 94, 0.28)"
-            : t.hasBlood
-              ? "rgba(244, 63, 94, 0.16)"
-              : "rgba(20, 184, 166, 0.2)";
-        ctx.fill();
-
-        // Core dot
-        ctx.beginPath();
-        ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
-        if (t.hasBlood && mode === "blood") {
-          ctx.fillStyle = "#F43F5E";
-          ctx.fill();
-        } else {
-          ctx.fillStyle = t.cell.verifiedCount > 0 ? "#14B8A6" : "#5EEAD4";
-          ctx.fill();
-          if (t.hasBlood) {
-            ctx.beginPath();
-            ctx.arc(t.x, t.y, Math.max(1.9, r * 0.46), 0, Math.PI * 2);
-            ctx.fillStyle = "#F43F5E";
-            ctx.fill();
-          }
-        }
-
-        if (isHovered || isSelected) {
-          ctx.beginPath();
-          ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
-          ctx.strokeStyle = "#FFFFFF";
-          ctx.lineWidth = 1.4;
-          ctx.stroke();
-        }
-      }
-
-      // Layer 4: Highlight selected/hovered cell (including unpopulated cells)
-      const activeSpecialId = selectedCellId ?? hoveredTarget?.cell.cellId ?? null;
-      if (activeSpecialId) {
-        const special = visibleTargets.find(
-          (t) => t.cell.cellId === activeSpecialId,
-        );
-        if (special) {
-          const isSelected = special.cell.cellId === selectedCellId;
-          if (isSelected) {
-            const ringR = special.radius + 4 + pulsePhase * 11;
-            const alpha = (1 - pulsePhase) * 0.88;
-            ctx.beginPath();
-            ctx.arc(special.x, special.y, ringR, 0, Math.PI * 2);
-            ctx.strokeStyle = `rgba(249, 115, 22, ${alpha.toFixed(3)})`;
-            ctx.lineWidth = 2;
-            ctx.stroke();
-
-            ctx.beginPath();
-            ctx.arc(special.x, special.y, special.radius + 2.5, 0, Math.PI * 2);
-            ctx.strokeStyle = "#F97316";
-            ctx.lineWidth = 2;
-            ctx.stroke();
-          } else if (!special.populated) {
-            ctx.beginPath();
-            ctx.arc(special.x, special.y, special.radius + 2.2, 0, Math.PI * 2);
-            ctx.strokeStyle = "#FFFFFF";
-            ctx.lineWidth = 1.25;
-            ctx.stroke();
-          }
-        }
-      }
-
-      if (selectedCellId && !prefersReducedMotion) {
-        rafId = window.requestAnimationFrame(drawFrame);
       }
     };
 
     rafId = window.requestAnimationFrame(drawFrame);
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
+    return () => window.cancelAnimationFrame(rafId);
   }, [
     size,
-    regionBounds,
-    fallbackSilhouette,
     visibleTargets,
-    populatedTargets,
-    unpopulatedTargets,
+    emptyDots,
+    dotRadius,
     selectedCellId,
     hoveredTarget,
     mode,
-    activeRegionId,
   ]);
 
   const findNearestTarget = React.useCallback(
@@ -463,44 +299,22 @@ export function IndiaDotMapCard({
       const mx = clientX - rect.left;
       const my = clientY - rect.top;
 
-      // Pass 1: Prioritize populated hubs so hovering near a hub feels effortless
-      let bestPop: { target: ProjectedTarget; dist: number } | null = null;
-      for (const target of populatedTargets) {
+      // The dots are small, so accept a pointer that is merely close to one.
+      let best: { target: ProjectedTarget; dist: number } | null = null;
+      for (const target of visibleTargets) {
+        if (!target.populated) continue;
         const dist = Math.hypot(target.x - mx, target.y - my);
-        if (dist <= 16 && (!bestPop || dist < bestPop.dist)) {
-          bestPop = { target, dist };
-        }
+        if (dist <= 16 && (!best || dist < best.dist)) best = { target, dist };
       }
-      if (bestPop) {
-        return {
-          cell: bestPop.target.cell,
-          x: bestPop.target.x,
-          y: bestPop.target.y,
-        };
-      }
-
-      // Pass 2: Fall back to unpopulated grid cells within tighter 8px hit radius
-      let bestEmpty: { target: ProjectedTarget; dist: number } | null = null;
-      for (const target of unpopulatedTargets) {
-        const dist = Math.hypot(target.x - mx, target.y - my);
-        if (dist <= 8 && (!bestEmpty || dist < bestEmpty.dist)) {
-          bestEmpty = { target, dist };
-        }
-      }
-      if (bestEmpty) {
-        return {
-          cell: bestEmpty.target.cell,
-          x: bestEmpty.target.x,
-          y: bestEmpty.target.y,
-        };
-      }
-
-      return null;
+      if (!best) return null;
+      const { cell, x, y } = best.target;
+      return { cell, x, y };
     },
-    [populatedTargets, unpopulatedTargets],
+    [visibleTargets],
   );
 
-  const displayedTotalCells = totalCells ?? cells.length;
+  const hospitalCount = cells.reduce((sum, cell) => sum + cell.facilityCount, 0);
+  const areaCount = cells.filter((cell) => cell.facilityCount > 0).length;
 
   return (
     <aside
@@ -599,7 +413,7 @@ export function IndiaDotMapCard({
         <canvas
           ref={canvasRef}
           role="img"
-          aria-label="Interactive dot-matrix map of India including Jammu and Kashmir, Ladakh, Northeast states, Lakshadweep, and Andaman and Nicobar Islands showing pre-binned 25 km healthcare cells"
+          aria-label="Interactive dot-matrix map of India including Jammu and Kashmir, Ladakh, Northeast states, Lakshadweep, and Andaman and Nicobar Islands showing how many hospitals each 25 km area has"
           className="block size-full cursor-pointer touch-manipulation"
           onPointerMove={(e) => {
             const found = findNearestTarget(e.clientX, e.clientY);
@@ -659,7 +473,7 @@ export function IndiaDotMapCard({
             </p>
             <div className="mt-1.5 space-y-0.5 border-t border-white/10 pt-1.5 text-[11px] text-[#E3ECF7]">
               <div className="flex justify-between">
-                <span>{displayLang === "hi" ? "अस्पताल" : "Facilities"}</span>
+                <span>{displayLang === "hi" ? "अस्पताल" : "Hospitals"}</span>
                 <span className="font-bold text-[#5EEAD4]">
                   {hoveredTarget.cell.facilityCount}
                 </span>
@@ -690,34 +504,36 @@ export function IndiaDotMapCard({
 
       {/* Footer Legend & Live Grid Summary */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0F1E3D]/55 px-5 py-3 text-[11px] sm:px-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1.5 text-[#E3ECF7]">
-            <span
-              className="size-2.5 rounded-full bg-[#14B8A6]"
-              aria-hidden="true"
-            />
-            <span className={displayLang === "hi" ? "font-devanagari" : ""}>
-              {pickText(SITE_COPY.legendFacilities, displayLang)}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[#E3ECF7]">
+          {mode === "blood" ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="size-2.5 rounded-full bg-[#F43F5E]"
+                aria-hidden="true"
+              />
+              <span className={displayLang === "hi" ? "font-devanagari" : ""}>
+                {pickText(SITE_COPY.legendBlood, displayLang)}
+              </span>
             </span>
+          ) : null}
+          <span
+            className={cn(
+              "font-semibold",
+              displayLang === "hi" ? "font-devanagari" : "",
+            )}
+          >
+            {pickText(SITE_COPY.legendFacilities, displayLang)}
           </span>
-          <span className="inline-flex items-center gap-1.5 text-[#E3ECF7]">
-            <span
-              className="size-2.5 rounded-full bg-[#F43F5E]"
-              aria-hidden="true"
-            />
-            <span className={displayLang === "hi" ? "font-devanagari" : ""}>
-              {pickText(SITE_COPY.legendBlood, displayLang)}
+          {DENSITY_STEPS.map((step) => (
+            <span key={step.label} className="inline-flex items-center gap-1.5">
+              <span
+                className="size-2.5 rounded-full"
+                style={{ backgroundColor: step.color }}
+                aria-hidden="true"
+              />
+              {step.label}
             </span>
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-[#E3ECF7]">
-            <span
-              className="size-2.5 rounded-full border-2 border-[#F97316]"
-              aria-hidden="true"
-            />
-            <span className={displayLang === "hi" ? "font-devanagari" : ""}>
-              {pickText(SITE_COPY.legendSelected, displayLang)}
-            </span>
-          </span>
+          ))}
         </div>
 
         {selectedCellObj ? (
@@ -726,18 +542,18 @@ export function IndiaDotMapCard({
               ? selectedCellObj.primaryDistrictHi
               : selectedCellObj.primaryDistrict}
           </span>
-        ) : (
+        ) : hospitalCount > 0 ? (
           <span
             className={cn(
-              "text-[10px] text-[#94A3B8]",
-              displayLang === "hi" ? "font-devanagari" : "font-mono",
+              "text-[11px] text-[#CBD5E1]",
+              displayLang === "hi" ? "font-devanagari" : "",
             )}
           >
             {displayLang === "hi"
-              ? `${populatedCount} सक्रिय / ${displayedTotalCells.toLocaleString("en-IN")} सेल`
-              : `${populatedCount} hubs / ${displayedTotalCells.toLocaleString("en-IN")} cells`}
+              ? `${hospitalCount.toLocaleString("en-IN")} अस्पताल · ${areaCount.toLocaleString("en-IN")} क्षेत्र`
+              : `${hospitalCount.toLocaleString("en-IN")} hospitals in ${areaCount.toLocaleString("en-IN")} areas`}
           </span>
-        )}
+        ) : null}
       </div>
     </aside>
   );

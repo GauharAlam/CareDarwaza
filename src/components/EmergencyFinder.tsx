@@ -5,7 +5,10 @@ import Link from "next/link";
 import { Loader2, LocateFixed, Navigation, Phone, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toApiLang, useFacilitiesQuery } from "@/hooks/useCareDarwazaApi";
-import { isUnlikelyForEmergency } from "@/lib/facility-display";
+import {
+  formatFacilityArea,
+  isUnlikelyForEmergency,
+} from "@/lib/facility-display";
 import { buildDirectionsUrl } from "@/lib/facility-links";
 import { locateVisitor } from "@/lib/geolocate";
 import { EMERGENCY_COPY, SITE_COPY } from "@/lib/i18n/dictionary";
@@ -54,7 +57,7 @@ function HospitalRow({
               {pickText(SITE_COPY.approximateLocation, displayLang)} ·{" "}
             </span>
           ) : null}
-          {facility.district}, {facility.state} {facility.pincode}
+          {formatFacilityArea(facility)}
         </p>
         {dial ? null : (
           <p className={cn("text-sm text-slate-500", hindiFont)}>

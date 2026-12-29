@@ -42,16 +42,15 @@ export const SITE_COPY = {
     hi: "कोई फ़िल्टर हटाएँ, मानचित्र क्षेत्र साफ़ करें, या दूसरा राज्य/ज़िला चुनें।",
   },
   mapTitle: {
-    en: "India 25 km Health Grid",
-    hi: "भारत 25 किमी स्वास्थ्य ग्रिड",
+    en: "Hospitals across India",
+    hi: "भारत भर के अस्पताल",
   },
   mapSubtitle: {
-    en: "Pre-binned cells • incl. Lakshadweep & A&N",
-    hi: "प्री-बिन्ड सेल • लक्षद्वीप व अंडमान-निकोबार सहित",
+    en: "Each dot is a 25 km area. Brighter means more hospitals.",
+    hi: "हर बिंदु 25 किमी का क्षेत्र है। ज़्यादा चमक यानी ज़्यादा अस्पताल।",
   },
-  legendFacilities: { en: "Facilities", hi: "अस्पताल/केंद्र" },
+  legendFacilities: { en: "Hospitals", hi: "अस्पताल" },
   legendBlood: { en: "Blood centres", hi: "रक्त केंद्र" },
-  legendSelected: { en: "Active cell", hi: "चयनित क्षेत्र" },
   viewDetails: { en: "View details", hi: "विवरण देखें" },
   callNow: { en: "Call", hi: "कॉल करें" },
   phoneUnavailable: {
@@ -59,13 +58,13 @@ export const SITE_COPY = {
     hi: "फ़ोन नंबर उपलब्ध नहीं",
   },
   notKnown: { en: "Not known", hi: "जानकारी नहीं" },
-  bedsNotKnown: {
-    en: "Bed numbers are not known. Please ask the hospital.",
-    hi: "बेड की संख्या की जानकारी नहीं है। कृपया अस्पताल से पूछें।",
+  missingInfo: {
+    en: "We do not have these details for this hospital yet:",
+    hi: "इस अस्पताल की यह जानकारी अभी हमारे पास नहीं है:",
   },
-  servicesNotKnown: {
-    en: "We do not know which services this hospital has. Please ask before you go.",
-    hi: "इस अस्पताल की सेवाओं की जानकारी हमारे पास नहीं है। जाने से पहले पूछ लें।",
+  askBeforeYouGo: {
+    en: "Please ask the hospital before you go.",
+    hi: "जाने से पहले अस्पताल से पूछ लें।",
   },
   otherServicesNotKnown: {
     en: "Not known, please ask the hospital:",

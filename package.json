@@ -18,6 +18,7 @@
     "etl:grid": "tsx scripts/etl/build-map-grid.ts",
     "reports": "tsx scripts/reports/review-reports.ts",
     "sync:datagov": "tsx scripts/etl/sync-datagov.ts",
+    "sync:osm-delhi": "tsx scripts/etl/sync-osm-delhi.ts",
     "db:seed": "tsx scripts/etl/seed-dev.ts"
   },
   "keywords": [],

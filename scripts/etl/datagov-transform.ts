@@ -9,7 +9,12 @@ import {
   slugify,
 } from "./csv-utils";
 import { mapFacilityType } from "./facility-type";
-import { locateByPincode, type PincodeCentroids } from "./pincode-centroids";
+import {
+  locateByPincode,
+  nearestPincodeState,
+  normalizeStateName,
+  type PincodeCentroids,
+} from "./pincode-centroids";
 
 export function cleanGovValue(raw: unknown): string {
   if (raw === null || raw === undefined) return "";
@@ -106,14 +111,58 @@ export type TransformResult =
  */
 const MAX_KM_FROM_PINCODE = 50;
 
+/** Closer than this, a point across a state border is just a border town. */
+const MIN_KM_FOR_WRONG_STATE = 10;
+
+/**
+ * Many source rows carry the default point of a whole city or town instead of
+ * their own position: 66 Mumbai hospitals with 35 PIN codes sit on one spot.
+ * No real building has this many PIN codes or separate hospitals.
+ */
+const MIN_PINCODES_ON_PLACEHOLDER = 3;
+const MIN_HOSPITALS_ON_PLACEHOLDER = 4;
+
+const pointKey = ({ lat, lng }: { lat: number; lng: number }) => `${lat},${lng}`;
+
+/** Points that are used as a stand-in for a whole city or town, keyed by `pointKey`. */
+export function findPlaceholderPoints(
+  records: Iterable<Record<string, unknown>>,
+): ReadonlySet<string> {
+  const byPoint = new Map<string, { pincodes: Set<string>; names: Set<string> }>();
+  for (const rec of records) {
+    const own = parseCombinedCoords(
+      rec._location_coordinates ?? rec.location_coordinates,
+    );
+    const pincode = readPincode(rec);
+    if (!own || !isValidIndianPincode(pincode)) continue;
+    const key = pointKey(own);
+    const seen = byPoint.get(key) ?? { pincodes: new Set(), names: new Set() };
+    seen.pincodes.add(pincode);
+    seen.names.add(slugify(cleanGovValue(rec.hospital_name ?? rec.name)));
+    byPoint.set(key, seen);
+  }
+  const out = new Set<string>();
+  for (const [key, { pincodes, names }] of byPoint) {
+    if (
+      pincodes.size >= MIN_PINCODES_ON_PLACEHOLDER ||
+      names.size >= MIN_HOSPITALS_ON_PLACEHOLDER
+    ) {
+      out.add(key);
+    }
+  }
+  return out;
+}
+
+const NO_PLACEHOLDERS: ReadonlySet<string> = new Set();
+
 export type RowLocation =
   | {
       ok: true;
       coords: { lat: number; lng: number };
       /**
-       * `source`: the row's own coordinates. `corrected`: they contradict the
-       * row's PIN code and state, so the PIN area is used. `pincode`: the row
-       * has none, so the PIN area is used.
+       * `source`: the row's own coordinates. `corrected`: they are a city
+       * placeholder or contradict the row's PIN code and state, so the PIN area
+       * is used when known. `pincode`: the row has none, so the PIN area is used.
        */
       basis: "source" | "corrected" | "pincode";
     }
@@ -122,6 +171,7 @@ export type RowLocation =
 export function resolveLocation(
   rec: Record<string, unknown>,
   pincodes: PincodeCentroids,
+  placeholders: ReadonlySet<string> = NO_PLACEHOLDERS,
 ): RowLocation {
   const pincode = readPincode(rec);
   if (!isValidIndianPincode(pincode)) return { ok: false, reason: "INVALID_PINCODE" };
@@ -132,13 +182,20 @@ export function resolveLocation(
   const area = locateByPincode(pincodes, pincode, cleanGovValue(rec.state));
   if (!own) return area.ok ? { ...area, basis: "pincode" } : area;
 
+  if (placeholders.has(pointKey(own))) {
+    return { ok: true, coords: area.ok ? area.coords : own, basis: "corrected" };
+  }
+
   // `area` is only ok when the PIN code and the state agree with each other.
-  if (
-    area.ok &&
-    haversineKm(own.lat, own.lng, area.coords.lat, area.coords.lng) >
-      MAX_KM_FROM_PINCODE
-  ) {
-    return { ...area, basis: "corrected" };
+  if (area.ok) {
+    const km = haversineKm(own.lat, own.lng, area.coords.lat, area.coords.lng);
+    if (km > MAX_KM_FROM_PINCODE) return { ...area, basis: "corrected" };
+    if (km > MIN_KM_FOR_WRONG_STATE) {
+      const pointState = nearestPincodeState(pincodes, own.lat, own.lng);
+      if (pointState && pointState !== normalizeStateName(cleanGovValue(rec.state))) {
+        return { ...area, basis: "corrected" };
+      }
+    }
   }
   return { ok: true, coords: own, basis: "source" };
 }
@@ -155,11 +212,12 @@ export function transformRecord(
   seenKeys: Set<string>,
   seenSlugs: Set<string>,
   pincodes: PincodeCentroids,
+  placeholders: ReadonlySet<string> = NO_PLACEHOLDERS,
 ): TransformResult {
   const name = cleanGovValue(rec.hospital_name ?? rec.name);
   if (!name) return { ok: false, reason: "MISSING_NAME" };
 
-  const located = resolveLocation(rec, pincodes);
+  const located = resolveLocation(rec, pincodes, placeholders);
   if (!located.ok) return { ok: false, reason: located.reason };
   const { coords } = located;
 

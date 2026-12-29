@@ -21,6 +21,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatFacilityArea } from "@/lib/facility-display";
 import { SITE_COPY } from "@/lib/i18n/dictionary";
 import { pickText, type DisplayLang } from "@/lib/i18n/types";
 import { pickDialableNumber } from "@/lib/url-safety";
@@ -438,7 +439,7 @@ export function DirectoryResults({
                           aria-hidden="true"
                         />
                         <span className="min-w-0 break-words">
-                          {fac.district}, {fac.state} · {fac.pincode}
+                          {formatFacilityArea(fac)}
                         </span>
                       </p>
 

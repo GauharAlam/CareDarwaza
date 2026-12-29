@@ -2,6 +2,7 @@ import * as React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, Droplets, PhoneCall } from "lucide-react";
+import { DataAttribution } from "@/components/DataAttribution";
 import { EmergencyFinder } from "@/components/EmergencyFinder";
 import { EMERGENCY_COPY, EMERGENCY_HELPLINES } from "@/lib/i18n/dictionary";
 import {
@@ -207,6 +208,7 @@ export default async function EmergencyPage({
             </span>
           </Link>
         </section>
+        <DataAttribution />
       </main>
     </div>
   );

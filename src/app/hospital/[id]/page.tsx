@@ -21,13 +21,19 @@ import {
   Stethoscope,
 } from "lucide-react";
 import { BedSnapshot } from "@/components/BedSnapshot";
+import { DataAttribution } from "@/components/DataAttribution";
 import { EmergencyLink } from "@/components/EmergencyLink";
+import { MissingInfoNote } from "@/components/MissingInfoNote";
 import { ReportInfoDialog } from "@/components/ReportInfoDialog";
 import { ServiceList } from "@/components/ServiceList";
 import { WhatsAppShareButton } from "@/components/WhatsAppShareButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { getFacilityTypeLabel, splitCapabilities } from "@/lib/facility-display";
+import {
+  formatFacilityArea,
+  getFacilityTypeLabel,
+  splitCapabilities,
+} from "@/lib/facility-display";
 import { buildDirectionsUrl } from "@/lib/facility-links";
 import { SITE_COPY } from "@/lib/i18n/dictionary";
 import { pickText, type DisplayLang } from "@/lib/i18n/types";
@@ -120,7 +126,7 @@ export async function generateMetadata({
     .join(", ");
 
   const title = `${facility.name} (${facility.nameHi}) — ${facility.district}, ${facility.state} | CareDarwaza`;
-  const description = `${facility.name} (${facility.nameHi}) in ${facility.city}, ${facility.district}, ${facility.state} ${facility.pincode}.${capabilityTags ? ` Services: ${capabilityTags}.` : ""} Address, directions and contact details.`;
+  const description = `${facility.name} (${facility.nameHi}) in ${facility.city}, ${formatFacilityArea(facility)}.${capabilityTags ? ` Services: ${capabilityTags}.` : ""} Address, directions and contact details.`;
 
   return {
     title,
@@ -218,7 +224,7 @@ export default async function HospitalDetailPage({
       streetAddress: facility.addressEn,
       addressLocality: facility.city,
       addressRegion: facility.state,
-      postalCode: facility.pincode,
+      ...(facility.pincode ? { postalCode: facility.pincode } : {}),
       addressCountry: "IN",
     },
     ...(facility.locationApproximate
@@ -373,7 +379,7 @@ export default async function HospitalDetailPage({
                   facility.name
                 )}
               </h1>
-              {displayLang !== "en" ? (
+              {displayLang !== "en" && facility.nameHi !== facility.name ? (
                 <p
                   lang={displayLang === "hi" ? "en" : "hi"}
                   className={cn(
@@ -401,7 +407,7 @@ export default async function HospitalDetailPage({
                 />
                 <span>
                   {displayLang === "hi" ? facility.addressHi : facility.addressEn}{" "}
-                  · {facility.district}, {facility.state} — {facility.pincode}
+                  · {formatFacilityArea(facility)}
                 </span>
               </span>
               {facility.hfrId ? (
@@ -504,9 +510,9 @@ export default async function HospitalDetailPage({
           displayLang={displayLang}
         />
 
-        {/* Capability Matrix + Specialties & Schemes */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <section className="rounded-3xl border border-[#E3ECF7] bg-white p-6 shadow-xs lg:col-span-7">
+        {/* Only details we actually have get a card */}
+        {knownServices.length > 0 ? (
+          <section className="rounded-3xl border border-[#E3ECF7] bg-white p-6 shadow-xs">
             <h2 className="mb-4 flex items-center gap-2 font-serif text-xl font-semibold text-[#0F1E3D]">
               <Building2 className="size-5 text-[#F97316]" aria-hidden="true" />
               <span className={displayLang === "hi" ? "font-devanagari" : ""}>
@@ -517,13 +523,15 @@ export default async function HospitalDetailPage({
             </h2>
             <ServiceList facility={facility} displayLang={displayLang} />
           </section>
+        ) : null}
 
-          <section className="space-y-5 rounded-3xl border border-[#E3ECF7] bg-white p-6 shadow-xs lg:col-span-5">
-            <div>
-              <h2 className="mb-3 font-serif text-lg font-semibold text-[#0F1E3D]">
-                {displayLang === "hi" ? "विशेषज्ञताएँ" : "Specialties"}
-              </h2>
-              {facility.specialties.length > 0 ? (
+        {facility.specialties.length > 0 || facility.schemes.length > 0 ? (
+          <section className="space-y-5 rounded-3xl border border-[#E3ECF7] bg-white p-6 shadow-xs">
+            {facility.specialties.length > 0 ? (
+              <div>
+                <h2 className="mb-3 font-serif text-lg font-semibold text-[#0F1E3D]">
+                  {displayLang === "hi" ? "विशेषज्ञताएँ" : "Specialties"}
+                </h2>
                 <div className="flex flex-wrap gap-2">
                   {facility.specialties.map((spec) => (
                     <Badge key={spec} variant="accentSoft">
@@ -531,20 +539,15 @@ export default async function HospitalDetailPage({
                     </Badge>
                   ))}
                 </div>
-              ) : (
-                <p className="text-xs text-slate-500">
-                  {pickText(SITE_COPY.notKnown, displayLang)}
-                </p>
-              )}
-            </div>
-
-            <div className="border-t border-[#E3ECF7] pt-4">
-              <h2 className="mb-3 font-serif text-lg font-semibold text-[#0F1E3D]">
-                {displayLang === "hi"
-                  ? "पंजीकृत योजनाएँ"
-                  : "Empaneled Health Schemes"}
-              </h2>
-              {facility.schemes.length > 0 ? (
+              </div>
+            ) : null}
+            {facility.schemes.length > 0 ? (
+              <div>
+                <h2 className="mb-3 font-serif text-lg font-semibold text-[#0F1E3D]">
+                  {displayLang === "hi"
+                    ? "पंजीकृत योजनाएँ"
+                    : "Empaneled Health Schemes"}
+                </h2>
                 <div className="flex flex-wrap gap-2">
                   {facility.schemes.map((scheme) => (
                     <Badge key={scheme} variant="verified">
@@ -552,38 +555,28 @@ export default async function HospitalDetailPage({
                     </Badge>
                   ))}
                 </div>
-              ) : (
-                <p className="text-xs text-slate-500">
-                  {displayLang === "hi"
-                    ? "केंद्र पर योजना पात्रता की पुष्टि करें।"
-                    : "Confirm scheme eligibility at hospital desk."}
-                </p>
-              )}
-            </div>
+              </div>
+            ) : null}
           </section>
-        </div>
+        ) : null}
+
+        <MissingInfoNote facility={facility} displayLang={displayLang} />
 
         {/* Live Blood Stock Section */}
-        <section className="rounded-3xl border border-[#E3ECF7] bg-white p-6 shadow-xs">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-[#0F1E3D]">
-              <Droplets className="size-5 text-[#F43F5E]" aria-hidden="true" />
-              <span className={displayLang === "hi" ? "font-devanagari" : ""}>
-                {displayLang === "hi"
-                  ? "लाइव रक्त स्टॉक उपलब्धता"
-                  : "Live Blood Bank Stock"}
-              </span>
-            </h2>
-            <Badge variant="emergency">{bloodInventory.length} entries</Badge>
-          </div>
+        {bloodInventory.length > 0 ? (
+          <section className="rounded-3xl border border-[#E3ECF7] bg-white p-6 shadow-xs">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-[#0F1E3D]">
+                <Droplets className="size-5 text-[#F43F5E]" aria-hidden="true" />
+                <span className={displayLang === "hi" ? "font-devanagari" : ""}>
+                  {displayLang === "hi"
+                    ? "लाइव रक्त स्टॉक उपलब्धता"
+                    : "Live Blood Bank Stock"}
+                </span>
+              </h2>
+              <Badge variant="emergency">{bloodInventory.length} entries</Badge>
+            </div>
 
-          {bloodInventory.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F7F8FA] px-4 py-6 text-center text-sm text-slate-600">
-              {displayLang === "hi"
-                ? "इस अस्पताल के लिए वर्तमान में कोई रक्त स्टॉक प्रविष्टि उपलब्ध नहीं है। कृपया सीधे कॉल करें।"
-                : "No blood stock rows are currently reported for this facility. Call directly to confirm availability."}
-            </p>
-          ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {bloodInventory.map((stk, idx) => {
                 const isStale =
@@ -641,30 +634,24 @@ export default async function HospitalDetailPage({
                 );
               })}
             </div>
-          )}
-        </section>
+          </section>
+        ) : null}
 
         {/* Linked Registered Doctors */}
-        <section className="rounded-3xl border border-[#E3ECF7] bg-white p-6 shadow-xs">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-[#0F1E3D]">
-              <Stethoscope className="size-5 text-[#0F1E3D]" aria-hidden="true" />
-              <span className={displayLang === "hi" ? "font-devanagari" : ""}>
-                {displayLang === "hi"
-                  ? "संबद्ध पंजीकृत डॉक्टर"
-                  : "Linked Registered Doctors"}
-              </span>
-            </h2>
-            <Badge variant="accentSoft">{doctors.length}</Badge>
-          </div>
+        {doctors.length > 0 ? (
+          <section className="rounded-3xl border border-[#E3ECF7] bg-white p-6 shadow-xs">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-[#0F1E3D]">
+                <Stethoscope className="size-5 text-[#0F1E3D]" aria-hidden="true" />
+                <span className={displayLang === "hi" ? "font-devanagari" : ""}>
+                  {displayLang === "hi"
+                    ? "संबद्ध पंजीकृत डॉक्टर"
+                    : "Linked Registered Doctors"}
+                </span>
+              </h2>
+              <Badge variant="accentSoft">{doctors.length}</Badge>
+            </div>
 
-          {doctors.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F7F8FA] px-4 py-6 text-center text-sm text-slate-600">
-              {displayLang === "hi"
-                ? "इस अस्पताल से अभी कोई डॉक्टर प्रोफ़ाइल लिंक नहीं है।"
-                : "No linked NMC/SMC doctor profiles are listed yet for this facility."}
-            </p>
-          ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {doctors.map((doc) => (
                 <div
@@ -707,8 +694,8 @@ export default async function HospitalDetailPage({
                 </div>
               ))}
             </div>
-          )}
-        </section>
+          </section>
+        ) : null}
 
         {/* Other hospitals nearby */}
         {nearbyFacilities.length > 0 ? (
@@ -826,6 +813,7 @@ export default async function HospitalDetailPage({
             <p className="text-xs text-slate-600">
               CareDarwaza · Public Healthcare Discovery Platform
             </p>
+            <DataAttribution />
           </div>
           <div className="flex flex-wrap gap-2">
             {[

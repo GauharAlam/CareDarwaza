@@ -17,6 +17,7 @@ import {
   Stethoscope,
 } from "lucide-react";
 import { BedSnapshot } from "@/components/BedSnapshot";
+import { MissingInfoNote } from "@/components/MissingInfoNote";
 import { ReportInfoDialog } from "@/components/ReportInfoDialog";
 import { ServiceList } from "@/components/ServiceList";
 import { WhatsAppShareButton } from "@/components/WhatsAppShareButton";
@@ -35,7 +36,11 @@ import {
   toApiLang,
   useFacilityDetailQuery,
 } from "@/hooks/useCareDarwazaApi";
-import { getFacilityTypeLabel } from "@/lib/facility-display";
+import {
+  formatFacilityArea,
+  getFacilityTypeLabel,
+  splitCapabilities,
+} from "@/lib/facility-display";
 import { SITE_COPY } from "@/lib/i18n/dictionary";
 import { pickText, type DisplayLang } from "@/lib/i18n/types";
 import { pickDialableNumber, toSafeHttpUrl } from "@/lib/url-safety";
@@ -214,7 +219,7 @@ export function FacilityDetailDrawer({
                     {displayLang === "hi"
                       ? facility.addressHi
                       : facility.addressEn}{" "}
-                    — {facility.pincode}
+                    · {formatFacilityArea(facility)}
                   </span>
                 </span>
                 {facility.distanceKm !== null ? (
@@ -320,20 +325,24 @@ export function FacilityDetailDrawer({
               />
 
               {/* Capabilities Matrix */}
-              <section>
-                <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#0F1E3D]">
-                  <Building2
-                    className="size-4 text-[#F97316]"
-                    aria-hidden="true"
-                  />
-                  <span className={displayLang === "hi" ? "font-devanagari" : ""}>
-                    {displayLang === "hi"
-                      ? "उपलब्ध सेवाएँ और सुविधाएँ"
-                      : "Services"}
-                  </span>
-                </h3>
-                <ServiceList facility={facility} displayLang={displayLang} />
-              </section>
+              {splitCapabilities(facility).known.length > 0 ? (
+                <section>
+                  <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#0F1E3D]">
+                    <Building2
+                      className="size-4 text-[#F97316]"
+                      aria-hidden="true"
+                    />
+                    <span className={displayLang === "hi" ? "font-devanagari" : ""}>
+                      {displayLang === "hi"
+                        ? "उपलब्ध सेवाएँ और सुविधाएँ"
+                        : "Services"}
+                    </span>
+                  </h3>
+                  <ServiceList facility={facility} displayLang={displayLang} />
+                </section>
+              ) : null}
+
+              <MissingInfoNote facility={facility} displayLang={displayLang} />
 
               {/* Blood Stock Snapshot */}
               {bloodInventory.length > 0 ? (

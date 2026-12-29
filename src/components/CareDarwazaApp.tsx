@@ -21,6 +21,7 @@ import {
   useStatsSummaryQuery,
 } from "@/hooks/useCareDarwazaApi";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { DataAttribution } from "@/components/DataAttribution";
 import { locateVisitor } from "@/lib/geolocate";
 import { MAP_REGION_PRESETS, SITE_COPY } from "@/lib/i18n/dictionary";
 import { pickText, type DisplayLang } from "@/lib/i18n/types";
@@ -319,7 +320,6 @@ export function CareDarwazaApp() {
     () => mapGridQuery.data?.data.cells ?? [],
     [mapGridQuery.data],
   );
-  const mapTotalCells = mapGridQuery.data?.data.totalCells ?? mapCells.length;
 
   const selectedCellLabel = React.useMemo(() => {
     if (!selectedCellId) return null;
@@ -543,7 +543,6 @@ export function CareDarwazaApp() {
               displayLang={displayLang}
               mode={isComingSoon ? "nearby" : mode}
               cells={mapCells}
-              totalCells={mapTotalCells}
               isLoading={mapGridQuery.isLoading}
               isFetching={mapGridQuery.isFetching}
               errorMessage={mapErrorMessage}
@@ -601,6 +600,7 @@ export function CareDarwazaApp() {
             <p className="text-xs leading-relaxed text-slate-600">
               {footerSourceLine}
             </p>
+            <DataAttribution />
           </div>
           <div className="flex flex-wrap gap-2">
             {[

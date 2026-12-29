@@ -1,4 +1,4 @@
-import { coordToCell, dLngForLat } from "./grid";
+import { coordToCell, dLngForLat, INDIA_BOUNDS } from "./grid";
 
 export type LatLngTuple = readonly [lat: number, lng: number];
 
@@ -182,45 +182,47 @@ export function isPointInPolygon(
 }
 
 export interface SilhouetteDot {
+  cellId: string;
   lat: number;
   lng: number;
-  isIsland: boolean;
 }
 
 let cachedSilhouetteDots: ReadonlyArray<SilhouetteDot> | null = null;
 
 /**
- * Generates an evenly spaced ~38 km visual lattice inside India's polygon
- * plus explicit island dots for Lakshadweep and Andaman & Nicobar so the
- * dot-matrix silhouette stays crisp at both 1440px and 375px widths.
+ * Every 25 km cell inside India, on the same grid as `/api/map/grid`, so the
+ * map can show areas without hospitals as faint dots in the same pattern.
  */
 export function getIndiaSilhouetteDots(): ReadonlyArray<SilhouetteDot> {
   if (cachedSilhouetteDots) return cachedSilhouetteDots;
 
-  const dots: SilhouetteDot[] = [];
-  const stepLat = 0.44;
-  for (let lat = 8.0; lat <= 37.2; lat += stepLat) {
-    const stepLng = dLngForLat(lat) * (49 / 25);
-    for (let lng = 68.1; lng <= 97.5; lng += stepLng) {
-      if (isPointInPolygon(lat, lng, INDIA_MAINLAND_POLYGON)) {
-        dots.push({
-          lat: Number(lat.toFixed(3)),
-          lng: Number(lng.toFixed(3)),
-          isIsland: false,
-        });
-      }
+  const dots = new Map<string, SilhouetteDot>();
+  const add = (lat: number, lng: number) => {
+    const cell = coordToCell(lat, lng);
+    dots.set(cell.cellId, {
+      cellId: cell.cellId,
+      lat: cell.centerLat,
+      lng: cell.centerLng,
+    });
+    return cell;
+  };
+
+  let lat = coordToCell(INDIA_BOUNDS.minLat, INDIA_BOUNDS.minLng).centerLat;
+  while (lat <= INDIA_BOUNDS.maxLat) {
+    const stepLng = dLngForLat(lat);
+    let lng = coordToCell(lat, INDIA_BOUNDS.minLng).centerLng;
+    while (lng <= INDIA_BOUNDS.maxLng) {
+      if (isPointInPolygon(lat, lng, INDIA_MAINLAND_POLYGON)) add(lat, lng);
+      lng += stepLng;
     }
+    lat += coordToCell(lat, INDIA_BOUNDS.minLng).halfLatDeg * 2;
+  }
+  for (const island of [...LAKSHADWEEP_DOTS, ...ANDAMAN_NICOBAR_DOTS]) {
+    add(island.lat, island.lng);
   }
 
-  for (const island of LAKSHADWEEP_DOTS) {
-    dots.push({ lat: island.lat, lng: island.lng, isIsland: true });
-  }
-  for (const island of ANDAMAN_NICOBAR_DOTS) {
-    dots.push({ lat: island.lat, lng: island.lng, isIsland: true });
-  }
-
-  cachedSilhouetteDots = dots;
-  return dots;
+  cachedSilhouetteDots = [...dots.values()];
+  return cachedSilhouetteDots;
 }
 
 export function getCellCenterForCoord(lat: number, lng: number) {

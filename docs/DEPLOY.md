@@ -76,6 +76,16 @@ After migration 5, run `npm run sync:datagov` once. Until then, hospitals of unk
    ```
 
    About two thirds of those rows have no coordinates. They are placed at the centre of their PIN code area using `scripts/etl/data/pincode-centroids.csv` and flagged `location_approximate`, and the app then shows no distance for them. Rows whose coordinates are more than 50 km from their own PIN code area are treated the same way. The table is built from India Post's All India Pincode Directory (data.gov.in, GODL-India). Refresh it with `npm run etl:pincodes`.
+   The same applies to points that are clearly a city or town default (shared by 3 or more PIN codes, or by 4 or more different hospitals) and to points that lie in another state.
+
+   **Delhi:** the data.gov.in directory has no hospital in Delhi. Import them from OpenStreetMap:
+
+   ```bash
+   npm run sync:osm-delhi -- --dry-run
+   npm run sync:osm-delhi && npm run etl:grid
+   ```
+
+   These rows are licensed under ODbL, so keep the "© OpenStreetMap contributors" credit on the site. Deploy the app before the first import: older code returns 500 for hospitals without a PIN code.
 2. Run the streaming ETL ingestion + PostGIS `ST_SnapToGrid` rebuild:
 
 ```bash

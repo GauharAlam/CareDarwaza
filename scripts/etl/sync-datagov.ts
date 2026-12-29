@@ -1,81 +1,23 @@
-import { Prisma, PrismaClient } from "@prisma/client";
+import { PrismaClient } from "@prisma/client";
 import { loadEnvLocalIfMissing } from "../load-env";
 import { applyApprovedReports } from "./approved-reports";
 import {
+  findPlaceholderPoints,
   resolveLocation,
   transformRecord,
   type NormalizedRow,
 } from "./datagov-transform";
 import { loadPincodeCentroids } from "./pincode-centroids";
+import { upsertFacilities } from "./upsert-facilities";
 
 const PAGE_SIZE = 500;
 const CHUNK_SIZE = 500;
+const PARALLEL_REQUESTS = 5;
 
 interface DataGovHospitalResponse {
   total?: number;
   count?: number;
   records?: Array<Record<string, unknown>>;
-}
-
-async function flushChunk(prisma: PrismaClient, rows: NormalizedRow[]): Promise<void> {
-  if (rows.length === 0) return;
-
-  const values = rows.map(
-    (r) => Prisma.sql`(
-      ${r.id}, ${r.slug}, ${r.hfrId}, ${r.name}, ${r.nameHi},
-      ${r.facilityType}::"FacilityType", ${r.addressEn}, ${r.addressHi},
-      ${r.city}, ${r.district}, ${r.state}, ${r.pincode},
-      ${r.latitude}, ${r.longitude}, ${r.locationApproximate}, ${r.phone}, ${r.emergencyPhone}, ${r.website},
-      ${r.hasEmergency}, ${r.hasIcu}, ${r.hasBloodBank}, ${r.hasDelivery},
-      ${r.hasPediatrics}, ${r.hasDialysis}, ${r.is24x7}, ${r.ayushmanEmpaneled},
-      ${r.totalBeds}, ${r.schemes}::text[], ${r.specialties}::text[],
-      'data.gov.in', '98fa254e-c5f8-4910-a19b-4828939b477d',
-      ${r.sourceRecordId}, 'GODL-India', NOW(), NOW()
-    )`,
-  );
-
-  await prisma.$executeRaw(Prisma.sql`
-    INSERT INTO "facilities" (
-      "id", "slug", "hfr_id", "name", "name_hi", "facility_type",
-      "address_en", "address_hi", "city", "district", "state", "pincode",
-      "latitude", "longitude", "location_approximate",
-      "phone", "emergency_phone", "website",
-      "has_emergency", "has_icu", "has_blood_bank", "has_delivery",
-      "has_pediatrics", "has_dialysis", "is_24x7", "ayushman_empaneled",
-      "total_beds", "schemes", "specialties",
-      "source", "source_dataset_id", "source_record_id", "license",
-      "ingested_at", "updated_at"
-    )
-    VALUES ${Prisma.join(values)}
-    ON CONFLICT ("id") DO UPDATE SET
-      "name" = EXCLUDED."name",
-      "name_hi" = EXCLUDED."name_hi",
-      "facility_type" = EXCLUDED."facility_type",
-      "address_en" = EXCLUDED."address_en",
-      "address_hi" = EXCLUDED."address_hi",
-      "city" = EXCLUDED."city",
-      "district" = EXCLUDED."district",
-      "state" = EXCLUDED."state",
-      "pincode" = EXCLUDED."pincode",
-      "latitude" = EXCLUDED."latitude",
-      "longitude" = EXCLUDED."longitude",
-      "location_approximate" = EXCLUDED."location_approximate",
-      "phone" = EXCLUDED."phone",
-      "emergency_phone" = EXCLUDED."emergency_phone",
-      "website" = EXCLUDED."website",
-      "has_emergency" = EXCLUDED."has_emergency",
-      "has_icu" = EXCLUDED."has_icu",
-      "has_blood_bank" = EXCLUDED."has_blood_bank",
-      "has_delivery" = EXCLUDED."has_delivery",
-      "has_pediatrics" = EXCLUDED."has_pediatrics",
-      "has_dialysis" = EXCLUDED."has_dialysis",
-      "is_24x7" = EXCLUDED."is_24x7",
-      "ayushman_empaneled" = EXCLUDED."ayushman_empaneled",
-      "total_beds" = EXCLUDED."total_beds",
-      "schemes" = EXCLUDED."schemes",
-      "specialties" = EXCLUDED."specialties",
-      "updated_at" = NOW()
-  `);
 }
 
 function getArgValue(prefix: string): string | undefined {
@@ -116,10 +58,11 @@ async function main(): Promise<void> {
   const chunk: NormalizedRow[] = [];
   // Rows placed by PIN code wait until every precisely located row is in, so an
   // approximate duplicate can never replace an exact one.
+  const all: Array<Record<string, unknown>> = [];
   const corrected: Array<Record<string, unknown>> = [];
   const byPincode: Array<Record<string, unknown>> = [];
 
-  let offset = 0;
+  let placeholders: ReadonlySet<string> = new Set();
   let totalAvailable = Number.POSITIVE_INFINITY;
   let totalRead = 0;
   let totalAccepted = 0;
@@ -130,14 +73,24 @@ async function main(): Promise<void> {
 
   const flush = async (): Promise<void> => {
     if (prisma && chunk.length > 0) {
-      await flushChunk(prisma, chunk);
+      await upsertFacilities(prisma, chunk, {
+        name: "data.gov.in",
+        datasetId: resourceId,
+        license: "GODL-India",
+      });
       totalUpserted += chunk.length;
     }
     chunk.length = 0;
   };
 
   const processRecord = async (rec: Record<string, unknown>): Promise<void> => {
-    const result = transformRecord(rec, seenKeys, seenSlugs, pincodes);
+    const result = transformRecord(
+      rec,
+      seenKeys,
+      seenSlugs,
+      pincodes,
+      placeholders,
+    );
     if (!result.ok) {
       rejectCounts[result.reason] = (rejectCounts[result.reason] ?? 0) + 1;
       return;
@@ -151,8 +104,7 @@ async function main(): Promise<void> {
   };
 
   try {
-    while (offset < totalAvailable && totalRead < maxRecords) {
-      const limit = Math.min(PAGE_SIZE, maxRecords - totalRead);
+    const fetchPage = async (offset: number, limit: number) => {
       const url = new URL(`https://api.data.gov.in/resource/${resourceId}`);
       url.searchParams.set("api-key", apiKey);
       url.searchParams.set("format", "json");
@@ -167,19 +119,37 @@ async function main(): Promise<void> {
         throw new Error(`OGD_HTTP_${response.status}`);
       }
       const json = (await response.json()) as DataGovHospitalResponse;
-      if (typeof json.total === "number") totalAvailable = json.total;
-      const records = Array.isArray(json.records) ? json.records : [];
-      if (records.length === 0) break;
+      return {
+        total: json.total,
+        records: Array.isArray(json.records) ? json.records : [],
+      };
+    };
 
-      for (const rec of records) {
-        totalRead += 1;
-        const location = resolveLocation(rec, pincodes);
-        if (location.ok && location.basis === "corrected") corrected.push(rec);
-        else if (location.ok && location.basis === "pincode") byPincode.push(rec);
-        else await processRecord(rec);
+    const first = await fetchPage(0, Math.min(PAGE_SIZE, maxRecords));
+    all.push(...first.records);
+    if (typeof first.total === "number") totalAvailable = first.total;
+    const wanted = Math.min(totalAvailable, maxRecords);
+    // Rows are handled in source order below, so the result does not depend on
+    // which request finishes first.
+    for (let start = all.length; start < wanted; ) {
+      const batch: Array<ReturnType<typeof fetchPage>> = [];
+      while (batch.length < PARALLEL_REQUESTS && start < wanted) {
+        batch.push(fetchPage(start, Math.min(PAGE_SIZE, wanted - start)));
+        start += PAGE_SIZE;
       }
+      const pages = await Promise.all(batch);
+      for (const page of pages) all.push(...page.records);
+      if (pages.some((page) => page.records.length === 0)) break;
+    }
+    totalRead = all.length;
 
-      offset += records.length;
+    // Placeholder points only show up when all rows are compared.
+    placeholders = findPlaceholderPoints(all);
+    for (const rec of all) {
+      const location = resolveLocation(rec, pincodes, placeholders);
+      if (location.ok && location.basis === "corrected") corrected.push(rec);
+      else if (location.ok && location.basis === "pincode") byPincode.push(rec);
+      else await processRecord(rec);
     }
 
     for (const rec of corrected) await processRecord(rec);
@@ -196,7 +166,8 @@ async function main(): Promise<void> {
         totalRead,
         totalAccepted,
         totalApproximate,
-        coordsContradictingPincode: corrected.length,
+        coordsNotTrusted: corrected.length,
+        placeholderPoints: placeholders.size,
         totalUpserted,
         correctionsReapplied,
         typeUnknown,

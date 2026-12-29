@@ -10,7 +10,10 @@ export interface BedSnapshotProps {
   displayLang: DisplayLang;
 }
 
-/** The source leaves these blank for most hospitals, and blank is stored as 0. */
+/**
+ * The source leaves these blank for most hospitals, and blank is stored as 0.
+ * Shows nothing when all are blank: `MissingInfoNote` covers that.
+ */
 export function BedSnapshot({
   totalBeds,
   icuBeds,
@@ -24,18 +27,7 @@ export function BedSnapshot({
     { en: "Ventilators", hi: "वेंटिलेटर", count: ventilators },
   ];
 
-  if (tiles.every((tile) => tile.count === 0)) {
-    return (
-      <p
-        className={cn(
-          "rounded-2xl border border-[#E3ECF7] bg-white px-4 py-3 text-sm leading-relaxed text-slate-600",
-          hindiFont,
-        )}
-      >
-        {pickText(SITE_COPY.bedsNotKnown, displayLang)}
-      </p>
-    );
-  }
+  if (tiles.every((tile) => tile.count === 0)) return null;
 
   return (
     <div className="grid grid-cols-3 gap-3">

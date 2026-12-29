@@ -128,7 +128,8 @@ export const facilitySummarySchema = z.object({
   city: z.string().min(1),
   district: z.string().min(1),
   state: z.string().min(1),
-  pincode: z.string().min(6).max(6),
+  /** Empty when the source has no PIN code for the hospital. */
+  pincode: z.union([z.literal(""), z.string().length(6)]),
   latitude: z.number().finite(),
   longitude: z.number().finite(),
   /** True when the coordinates are only the centre of the PIN code area. */

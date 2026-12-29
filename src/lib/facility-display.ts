@@ -82,6 +82,33 @@ export function splitCapabilities({
   };
 }
 
+/** Details worth asking the hospital about because no source has them. */
+export function listMissingInfo(
+  facility: Pick<FacilitySummary, "capabilities" | "totalBeds" | "icuBeds" | "specialties">,
+): BilingualText[] {
+  const missing: BilingualText[] = [];
+  if (splitCapabilities(facility).known.length === 0) {
+    missing.push({ en: "services", hi: "सेवाएँ" });
+  }
+  if (facility.totalBeds === 0 && facility.icuBeds === 0) {
+    missing.push({ en: "number of beds", hi: "बेड की संख्या" });
+  }
+  if (facility.specialties.length === 0) {
+    missing.push({ en: "specialties", hi: "विशेषज्ञताएँ" });
+  }
+  return missing;
+}
+
+/** "South Delhi, Delhi 110025", leaving out what is unknown or repeated. */
+export function formatFacilityArea({
+  district,
+  state,
+  pincode,
+}: Pick<FacilitySummary, "district" | "state" | "pincode">): string {
+  const area = district === state ? state : `${district}, ${state}`;
+  return pincode ? `${area} ${pincode}` : area;
+}
+
 const SINGLE_PURPOSE_NAME =
   /\b(dental|dentist|dento|orthodon\w*|eye|eyes|netra\w*|nethra\w*|ophthal\w*|vision|optical\w*|skin|cosmetic|hair|laser|fertility|ivf|diagnostics?|patholog\w*|scan|imaging|physio\w*|ayurved\w*|homoeo\w*|homeo\w*|unani|naturopath\w*|yoga|dispensary|ent|psychiatr\w*|de-?addiction)\b/i;
 const GENERAL_NAME = /\b(general|multi\w*|medical college|trauma)\b/i;

@@ -1,3 +1,4 @@
+import { formatFacilityArea } from "@/lib/facility-display";
 import { pickDialableNumber } from "@/lib/url-safety";
 import type { FacilitySummary } from "@/lib/validators";
 
@@ -24,9 +25,7 @@ export function buildDirectionsUrl(facility: LinkableFacility): string {
     ? [
         facility.name,
         facility.addressEn,
-        facility.district,
-        facility.state,
-        facility.pincode,
+        formatFacilityArea(facility),
       ].join(", ")
     : `${facility.latitude},${facility.longitude}`;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
@@ -43,7 +42,7 @@ export function buildWhatsAppShareUrl(
   const lines = [
     // Asterisks make the name bold in WhatsApp.
     `*${(hi ? facility.nameHi : facility.name).replace(/\*/g, "")}*`,
-    `${hi ? "पता" : "Address"}: ${address}, ${facility.district}, ${facility.state} - ${facility.pincode}`,
+    `${hi ? "पता" : "Address"}: ${address}, ${formatFacilityArea(facility)}`,
     `${hi ? "फ़ोन" : "Phone"}: ${dial?.label ?? (hi ? "उपलब्ध नहीं" : "not available")}`,
     `${hi ? "नक्शा" : "Map"}: ${buildDirectionsUrl(facility)}`,
     origin

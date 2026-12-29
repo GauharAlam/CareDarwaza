@@ -32,13 +32,7 @@ export function ServiceList({ facility, displayLang }: ServiceListProps) {
   const { known, unknown } = splitCapabilities(facility);
   const hindiFont = displayLang === "hi" ? "font-devanagari" : "";
 
-  if (known.length === 0) {
-    return (
-      <p className={cn("text-sm leading-relaxed text-slate-600", hindiFont)}>
-        {pickText(SITE_COPY.servicesNotKnown, displayLang)}
-      </p>
-    );
-  }
+  if (known.length === 0) return null;
 
   return (
     <div className="space-y-3">

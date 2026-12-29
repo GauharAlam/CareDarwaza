@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatFacilityArea,
   getFacilityTypeLabel,
   isUnlikelyForEmergency,
+  listMissingInfo,
   splitCapabilities,
 } from "@/lib/facility-display";
 import {
@@ -51,6 +53,34 @@ describe("mapFacilityType", () => {
     expect(mapFacilityType("", "", "Amma Eye Hospital Ongole")).toBeNull();
     expect(mapFacilityType("", "", "Sangh - Kachchh")).toBeNull();
     expect(mapFacilityType("", "", "Inscol Tertiary Care Hospital")).toBeNull();
+  });
+});
+
+describe("missing details", () => {
+  const empty = { capabilities: none, totalBeds: 0, icuBeds: 0, specialties: [] };
+
+  it("lists only what is really unknown", () => {
+    expect(listMissingInfo(empty).map(({ en }) => en)).toEqual([
+      "services",
+      "number of beds",
+      "specialties",
+    ]);
+    expect(
+      listMissingInfo({
+        capabilities: { ...none, hasIcu: true },
+        totalBeds: 50,
+        icuBeds: 0,
+        specialties: ["Cardiology"],
+      }),
+    ).toEqual([]);
+  });
+
+  it("writes the area without repeats or an empty PIN code", () => {
+    const area = { district: "South Delhi", state: "Delhi", pincode: "110025" };
+    expect(formatFacilityArea(area)).toBe("South Delhi, Delhi 110025");
+    expect(formatFacilityArea({ ...area, district: "Delhi", pincode: "" })).toBe(
+      "Delhi",
+    );
   });
 });
 
