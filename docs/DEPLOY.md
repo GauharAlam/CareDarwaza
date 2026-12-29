@@ -1,6 +1,6 @@
 # CareDarwaza — Production Deployment Guide (Vercel + Supabase + Upstash Redis)
 
-This runbook deploys **CareDarwaza** with **zero demo data leakage**, **PostGIS + `pg_trgm` indexes**, **Upstash Redis caching & rate limiting**, and an **hourly Vercel Cron** blood-stock sync job.
+This runbook deploys **CareDarwaza** with **zero demo data leakage**, **PostGIS + `pg_trgm` indexes**, **Upstash Redis caching & rate limiting**, and a **daily Vercel Cron** blood-stock sync job.
 
 ---
 
@@ -141,7 +141,7 @@ vercel env add ALLOW_DEMO_DATASET production     # MUST be "false"
 
 ---
 
-## 6. Deploy & Verify Hourly Cron
+## 6. Deploy & Verify Daily Cron
 
 Push to `main` (GitHub Actions `.github/workflows/ci.yml` validates `prisma`, `tsc`, `lint`, `test`, and `build`) or deploy directly:
 
@@ -149,9 +149,9 @@ Push to `main` (GitHub Actions `.github/workflows/ci.yml` validates `prisma`, `t
 vercel --prod
 ```
 
-`vercel.json` registers the hourly blood-stock sync job:
+`vercel.json` runs functions in Tokyo (`hnd1`), next to the Supabase database (`ap-northeast-1`). Change `regions` if the database moves. It also registers the daily blood-stock sync job:
 - **Path:** `/api/cron/sync-blood-stock`
-- **Schedule:** `0 * * * *` (top of every hour, UTC)
+- **Schedule:** `0 1 * * *` (once a day at 01:00 UTC). Vercel's Hobby plan rejects deployments with more frequent crons; on Pro, use `0 * * * *` once a live blood-stock source is connected.
 - **Auth:** Vercel automatically sends `Authorization: Bearer ${CRON_SECRET}` on scheduled invocations.
 
 ---

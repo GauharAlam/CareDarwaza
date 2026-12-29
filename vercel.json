@@ -1,8 +1,9 @@
 {
+  "regions": ["hnd1"],
   "crons": [
     {
       "path": "/api/cron/sync-blood-stock",
-      "schedule": "0 * * * *"
+      "schedule": "0 1 * * *"
     }
   ]
 }
