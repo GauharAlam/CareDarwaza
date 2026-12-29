@@ -111,13 +111,22 @@ export function formatFacilityArea({
 
 const SINGLE_PURPOSE_NAME =
   /\b(dental|dentist|dento|orthodon\w*|eye|eyes|netra\w*|nethra\w*|ophthal\w*|vision|optical\w*|skin|cosmetic|hair|laser|fertility|ivf|diagnostics?|patholog\w*|scan|imaging|physio\w*|ayurved\w*|homoeo\w*|homeo\w*|unani|naturopath\w*|yoga|dispensary|ent|psychiatr\w*|de-?addiction)\b/i;
+/**
+ * Day clinics in towns, where a real hospital is close by. Village health
+ * centres (PHC, CHC) stay, because they can be the only help for many km.
+ */
+const DAY_CLINIC_NAME =
+  /\b(s?p?uhc|uphc|uhp|mcw|dgd|urban (primary )?health|health post|child welfare|maternity (home|cent(er|re)))\b/i;
 const GENERAL_NAME = /\b(general|multi\w*|medical college|trauma)\b/i;
 
 /**
- * True for places such as eye or dental clinics that should not be offered as
+ * True for places such as eye clinics or dispensaries that should not be offered as
  * the nearest help in an emergency. Judged by name, as the source has no field.
  * This holds even when they list an emergency number: it is for eyes or teeth.
  */
 export function isUnlikelyForEmergency(name: string): boolean {
-  return SINGLE_PURPOSE_NAME.test(name) && !GENERAL_NAME.test(name);
+  return (
+    (SINGLE_PURPOSE_NAME.test(name) || DAY_CLINIC_NAME.test(name)) &&
+    !GENERAL_NAME.test(name)
+  );
 }

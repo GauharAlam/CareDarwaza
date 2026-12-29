@@ -136,6 +136,10 @@ describe("isUnlikelyForEmergency", () => {
       "Smile Dental Clinic",
       "Eye-Q Super Speciality Eye Hospitals, Gomti Nagar",
       "CGHS Dispensary No.2",
+      "SPUHC Abul Fazal",
+      "Colaba Health Post",
+      "Allipuram Urban Health Centre",
+      "MCW Lajpat Nagar",
     ]) {
       expect(isUnlikelyForEmergency(name), name).toBe(true);
     }
@@ -144,6 +148,8 @@ describe("isUnlikelyForEmergency", () => {
       "Sadbhavna Medical and Trauma Centre",
       "Centre Hospital",
       "Anand Nursing Home",
+      "CHC Kunda",
+      "Ramgarh Primary Health Centre",
     ]) {
       expect(isUnlikelyForEmergency(name), name).toBe(false);
     }
