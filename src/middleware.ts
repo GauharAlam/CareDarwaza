@@ -11,7 +11,7 @@ export const config = {
 
 export async function middleware(request: NextRequest) {
   const ip = extractClientIp(request.headers);
-  const tier = classifyApiTier(request.nextUrl.pathname);
+  const tier = classifyApiTier(request.nextUrl.pathname, request.method);
   const decision = await checkApiRateLimit(ip, tier);
 
   if (!decision.allowed) {

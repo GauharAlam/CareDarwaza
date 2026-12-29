@@ -1,6 +1,6 @@
 "use client";
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import type { z } from "zod";
 import type { DisplayLang } from "@/lib/i18n/types";
 import {
@@ -8,6 +8,7 @@ import {
   doctorsResponseSchema,
   facilitiesResponseSchema,
   facilityDetailResponseSchema,
+  facilityReportResponseSchema,
   locationsResponseSchema,
   mapGridResponseSchema,
   statsSummaryResponseSchema,
@@ -17,6 +18,7 @@ import {
   type BloodGroupEnum,
   type DiscoveryMode,
   type FacilityFilterChip,
+  type FacilityReportBody,
   type Lang,
 } from "@/lib/validators";
 
@@ -143,6 +145,8 @@ async function fetchValidatedEnvelope<
   url: string,
   schema: TSchema,
   signal?: AbortSignal,
+  /** When given, sent as a JSON POST instead of a GET. */
+  postBody?: unknown,
 ): Promise<ApiEnvelopeResult<NonNullable<z.infer<TSchema>["data"]>>> {
   let response: Response;
   const timeoutSignal =
@@ -156,8 +160,16 @@ async function fetchValidatedEnvelope<
 
   try {
     response = await fetch(url, {
-      method: "GET",
-      headers: { Accept: "application/json" },
+      ...(postBody === undefined
+        ? { method: "GET", headers: { Accept: "application/json" } }
+        : {
+            method: "POST",
+            headers: {
+              Accept: "application/json",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(postBody),
+          }),
       signal: combinedSignal,
     });
   } catch (err) {
@@ -231,6 +243,8 @@ export interface FacilitiesQueryParams {
   filters?: ReadonlyArray<FacilityFilterChip>;
   lat?: number | null;
   lng?: number | null;
+  /** Only used together with lat and lng. The server defaults to 25 km. */
+  radiusKm?: number;
   page?: number;
   limit?: number;
   lang: Lang;
@@ -256,6 +270,7 @@ export function useFacilitiesQuery(
   ) {
     appendParam(qs, "lat", params.lat.toFixed(4));
     appendParam(qs, "lng", params.lng.toFixed(4));
+    appendParam(qs, "radiusKm", params.radiusKm);
   }
   appendParam(qs, "page", params.page ?? 1);
   appendParam(qs, "limit", params.limit ?? 24);
@@ -295,6 +310,18 @@ export function useFacilityDetailQuery(
       ),
     enabled: Boolean(idOrSlug),
     staleTime: 60_000,
+  });
+}
+
+export function useFacilityReportMutation(idOrSlug: string) {
+  return useMutation({
+    mutationFn: (report: FacilityReportBody) =>
+      fetchValidatedEnvelope(
+        `/api/facilities/${encodeURIComponent(idOrSlug)}/reports`,
+        facilityReportResponseSchema,
+        undefined,
+        report,
+      ),
   });
 }
 

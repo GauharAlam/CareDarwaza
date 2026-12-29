@@ -3,21 +3,23 @@
 import * as React from "react";
 import Link from "next/link";
 import {
-  Activity,
   AlertTriangle,
   ArrowUpRight,
-  Baby,
   BadgeCheck,
   Building2,
   Droplets,
   ExternalLink,
-  HeartPulse,
+  Flag,
   MapPin,
   Phone,
   RefreshCw,
   Siren,
   Stethoscope,
 } from "lucide-react";
+import { BedSnapshot } from "@/components/BedSnapshot";
+import { ReportInfoDialog } from "@/components/ReportInfoDialog";
+import { ServiceList } from "@/components/ServiceList";
+import { WhatsAppShareButton } from "@/components/WhatsAppShareButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +35,7 @@ import {
   toApiLang,
   useFacilityDetailQuery,
 } from "@/hooks/useCareDarwazaApi";
+import { getFacilityTypeLabel } from "@/lib/facility-display";
 import { SITE_COPY } from "@/lib/i18n/dictionary";
 import { pickText, type DisplayLang } from "@/lib/i18n/types";
 import { pickDialableNumber, toSafeHttpUrl } from "@/lib/url-safety";
@@ -104,53 +107,6 @@ export function FacilityDetailDrawer({
   const nearbyFacilities = envelope?.data.nearbyFacilities ?? [];
   const meta = envelope?.meta ?? null;
 
-  const capabilities = facility
-    ? [
-        {
-          key: "emergency",
-          labelEn: "24×7 Emergency",
-          labelHi: "आपातकालीन",
-          enabled: facility.capabilities.hasEmergency,
-          Icon: Siren,
-        },
-        {
-          key: "icu",
-          labelEn: "ICU Beds",
-          labelHi: "आईसीयू बेड",
-          enabled: facility.capabilities.hasIcu,
-          Icon: Activity,
-        },
-        {
-          key: "blood",
-          labelEn: "Blood Bank",
-          labelHi: "रक्त केंद्र",
-          enabled: facility.capabilities.hasBloodBank,
-          Icon: Droplets,
-        },
-        {
-          key: "delivery",
-          labelEn: "Delivery / Maternity",
-          labelHi: "प्रसव सुविधा",
-          enabled: facility.capabilities.hasDelivery,
-          Icon: HeartPulse,
-        },
-        {
-          key: "sick_child",
-          labelEn: "Paediatrics / Sick Child",
-          labelHi: "बीमार बच्चा",
-          enabled: facility.capabilities.hasPediatrics,
-          Icon: Baby,
-        },
-        {
-          key: "dialysis",
-          labelEn: "Dialysis Unit",
-          labelHi: "डायलिसिस",
-          enabled: facility.capabilities.hasDialysis,
-          Icon: Activity,
-        },
-      ]
-    : [];
-
   const queryError =
     detailQuery.error instanceof ApiClientError ? detailQuery.error : null;
 
@@ -215,7 +171,10 @@ export function FacilityDetailDrawer({
                   </Badge>
                 ) : null}
                 <Badge variant="pillDark">
-                  {facility.facilityType.replace(/_/g, " ")}
+                  {pickText(
+                    getFacilityTypeLabel(facility.facilityType),
+                    displayLang,
+                  )}
                 </Badge>
                 {meta?.source === "demo" ? (
                   <Badge className="border-[#FDBA74]/40 bg-[#F97316]/20 text-[#FDBA74]">
@@ -296,6 +255,13 @@ export function FacilityDetailDrawer({
                     {pickText(SITE_COPY.phoneUnavailable, displayLang)}
                   </span>
                 )}
+                <WhatsAppShareButton
+                  facility={facility}
+                  displayLang={displayLang}
+                  size="sm"
+                  variant="pillDark"
+                  className="rounded-full"
+                />
                 <Button
                   asChild
                   size="sm"
@@ -346,33 +312,12 @@ export function FacilityDetailDrawer({
                 </p>
               ) : null}
 
-              {/* Bed Snapshot */}
-              <div className="grid grid-cols-3 gap-3">
-                <div className="rounded-2xl border border-[#E3ECF7] bg-[#F7F8FA] p-3 text-center">
-                  <p className="font-serif text-2xl font-bold text-[#0F1E3D]">
-                    {facility.totalBeds}
-                  </p>
-                  <p className="text-[11px] font-semibold text-slate-600">
-                    {displayLang === "hi" ? "कुल बेड" : "Total beds"}
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#E3ECF7] bg-[#F7F8FA] p-3 text-center">
-                  <p className="font-serif text-2xl font-bold text-[#0F766E]">
-                    {facility.icuBeds}
-                  </p>
-                  <p className="text-[11px] font-semibold text-slate-600">
-                    {displayLang === "hi" ? "आईसीयू बेड" : "ICU beds"}
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#E3ECF7] bg-[#F7F8FA] p-3 text-center">
-                  <p className="font-serif text-2xl font-bold text-[#0F1E3D]">
-                    {facility.ventilators}
-                  </p>
-                  <p className="text-[11px] font-semibold text-slate-600">
-                    {displayLang === "hi" ? "वेंटिलेटर" : "Ventilators"}
-                  </p>
-                </div>
-              </div>
+              <BedSnapshot
+                totalBeds={facility.totalBeds}
+                icuBeds={facility.icuBeds}
+                ventilators={facility.ventilators}
+                displayLang={displayLang}
+              />
 
               {/* Capabilities Matrix */}
               <section>
@@ -384,33 +329,10 @@ export function FacilityDetailDrawer({
                   <span className={displayLang === "hi" ? "font-devanagari" : ""}>
                     {displayLang === "hi"
                       ? "उपलब्ध सेवाएँ और सुविधाएँ"
-                      : "Clinical Capabilities"}
+                      : "Services"}
                   </span>
                 </h3>
-                <div className="grid grid-cols-2 gap-2">
-                  {capabilities.map(
-                    ({ key, labelEn, labelHi, enabled, Icon }) => (
-                      <div
-                        key={key}
-                        className={cn(
-                          "flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold leading-[1.45]",
-                          enabled
-                            ? "border-[#14B8A6]/35 bg-[#14B8A6]/10 text-[#0F766E]"
-                            : "border-slate-200 bg-slate-50 text-slate-400",
-                        )}
-                      >
-                        <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-                        <span
-                          className={
-                            displayLang === "hi" ? "font-devanagari" : ""
-                          }
-                        >
-                          {displayLang === "hi" ? labelHi : labelEn}
-                        </span>
-                      </div>
-                    ),
-                  )}
-                </div>
+                <ServiceList facility={facility} displayLang={displayLang} />
               </section>
 
               {/* Blood Stock Snapshot */}
@@ -524,7 +446,7 @@ export function FacilityDetailDrawer({
                 </section>
               ) : null}
 
-              {/* Nearby Emergency Alternatives */}
+              {/* Other hospitals nearby */}
               {nearbyFacilities.length > 0 ? (
                 <section>
                   <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#0F1E3D]">
@@ -535,7 +457,7 @@ export function FacilityDetailDrawer({
                     <span className={displayLang === "hi" ? "font-devanagari" : ""}>
                       {displayLang === "hi"
                         ? "निकटतम वैकल्पिक अस्पताल"
-                        : "Nearby Emergency Alternatives"}
+                        : "Other hospitals nearby"}
                     </span>
                   </h3>
                   <div className="space-y-2">
@@ -554,7 +476,7 @@ export function FacilityDetailDrawer({
                           </p>
                           <p className="text-[11px] text-slate-500">
                             {nf.distanceKm.toFixed(1)} km
-                            {nf.hasEmergency ? " · 24×7 Emergency" : ""}
+                            {nf.hasEmergency ? " · Emergency" : ""}
                             {nf.hasBloodBank ? " · Blood Bank" : ""}
                           </p>
                         </button>
@@ -570,6 +492,30 @@ export function FacilityDetailDrawer({
                   </div>
                 </section>
               ) : null}
+
+              <ReportInfoDialog
+                facilitySlug={facility.slug}
+                facilityName={
+                  displayLang === "hi" ? facility.nameHi : facility.name
+                }
+                displayLang={displayLang}
+              >
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full rounded-full"
+                >
+                  <Flag aria-hidden="true" />
+                  <span className={displayLang === "hi" ? "font-devanagari" : ""}>
+                    {pickText(
+                      primaryDial
+                        ? SITE_COPY.reportWrongInfo
+                        : SITE_COPY.addPhoneNumber,
+                      displayLang,
+                    )}
+                  </span>
+                </Button>
+              </ReportInfoDialog>
 
               {/* Provenance Footer */}
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-600">

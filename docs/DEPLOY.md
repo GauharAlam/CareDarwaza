@@ -59,6 +59,9 @@ Expected applied migrations:
 2. `20261229120000_hardening_indexes` (functional `LOWER()`/`UPPER()` B-tree, `(latitude, longitude)`, partial positive stock, additional `gin_trgm_ops` indexes)
 3. `20261229130000_enable_rls_and_lock_data_api` (row-level security, no direct Data API access)
 4. `20261229140000_approximate_location_and_optional_phone` (`location_approximate` flag; missing phone numbers become `NULL` instead of `108`)
+5. `20261229150000_unknown_type_and_facility_reports` (`facility_type` may be `NULL` when the source does not say who runs a hospital; new `facility_reports` table)
+
+After migration 5, run `npm run sync:datagov` once. Until then, hospitals of unknown type still carry the old `GOVERNMENT` label. Release the code first or together with the sync: older code returns 500 for hospitals whose type is `NULL`.
 
 ---
 
@@ -93,6 +96,18 @@ npm run db:seed
 # If NODE_ENV=production intentionally (staging DB), requires --confirm-seed:
 npx tsx scripts/etl/seed-dev.ts --confirm-seed
 ```
+
+### Reviewing visitor reports
+
+Visitors can send a phone number, a hospital type or a message from any hospital page. Nothing changes until you approve it:
+
+```bash
+npm run reports                    # list what is waiting
+npm run reports -- approve <id>    # update the hospital
+npm run reports -- reject <id>
+```
+
+Call a suggested number before approving it. Approved phone numbers and types are applied again after every import, so a sync does not undo them. Messages change nothing by themselves. No details about the sender are stored.
 
 ---
 

@@ -3,28 +3,32 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  Activity,
   AlertTriangle,
   ArrowLeft,
   ArrowUpRight,
-  Baby,
   BadgeCheck,
   Building2,
   Clock,
   Droplets,
   ExternalLink,
-  HeartPulse,
+  Flag,
   MapPin,
   Navigation,
   Phone,
   PhoneCall,
-  ShieldCheck,
   Siren,
   Star,
   Stethoscope,
 } from "lucide-react";
+import { BedSnapshot } from "@/components/BedSnapshot";
+import { EmergencyLink } from "@/components/EmergencyLink";
+import { ReportInfoDialog } from "@/components/ReportInfoDialog";
+import { ServiceList } from "@/components/ServiceList";
+import { WhatsAppShareButton } from "@/components/WhatsAppShareButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { getFacilityTypeLabel, splitCapabilities } from "@/lib/facility-display";
+import { buildDirectionsUrl } from "@/lib/facility-links";
 import { SITE_COPY } from "@/lib/i18n/dictionary";
 import { pickText, type DisplayLang } from "@/lib/i18n/types";
 import {
@@ -109,16 +113,14 @@ export async function generateMetadata({
 
   const { facility } = loaded.result.data;
   const capabilityTags = [
-    facility.capabilities.hasEmergency ? "24x7 Emergency" : null,
-    facility.capabilities.hasIcu ? `ICU (${facility.icuBeds} beds)` : null,
-    facility.capabilities.hasBloodBank ? "Blood Bank" : null,
+    ...splitCapabilities(facility).known.map(({ label }) => label.en),
     facility.ayushmanEmpaneled ? "PM-JAY / Ayushman" : null,
   ]
     .filter((tag): tag is string => Boolean(tag))
     .join(", ");
 
   const title = `${facility.name} (${facility.nameHi}) — ${facility.district}, ${facility.state} | CareDarwaza`;
-  const description = `${facility.name} (${facility.nameHi}) in ${facility.city}, ${facility.district}, ${facility.state} ${facility.pincode}. ${capabilityTags || "Verified healthcare facility"}. Emergency contact, live blood stock & linked registered doctors.`;
+  const description = `${facility.name} (${facility.nameHi}) in ${facility.city}, ${facility.district}, ${facility.state} ${facility.pincode}.${capabilityTags ? ` Services: ${capabilityTags}.` : ""} Address, directions and contact details.`;
 
   return {
     title,
@@ -196,64 +198,7 @@ export default async function HospitalDetailPage({
   const { facility, bloodInventory, doctors, nearbyFacilities } = detail;
   const nowMs = Date.now();
 
-  const capabilities = [
-    {
-      key: "emergency",
-      labelEn: "24×7 Emergency",
-      labelHi: "24×7 आपातकालीन",
-      enabled: facility.capabilities.hasEmergency,
-      Icon: Siren,
-    },
-    {
-      key: "icu",
-      labelEn: "ICU Beds",
-      labelHi: "आईसीयू बेड",
-      enabled: facility.capabilities.hasIcu,
-      Icon: Activity,
-    },
-    {
-      key: "blood",
-      labelEn: "Blood Bank",
-      labelHi: "रक्त केंद्र",
-      enabled: facility.capabilities.hasBloodBank,
-      Icon: Droplets,
-    },
-    {
-      key: "delivery",
-      labelEn: "Delivery / Maternity",
-      labelHi: "प्रसव सुविधा",
-      enabled: facility.capabilities.hasDelivery,
-      Icon: HeartPulse,
-    },
-    {
-      key: "sick_child",
-      labelEn: "Paediatrics / Sick Child",
-      labelHi: "बीमार बच्चा",
-      enabled: facility.capabilities.hasPediatrics,
-      Icon: Baby,
-    },
-    {
-      key: "dialysis",
-      labelEn: "Dialysis Unit",
-      labelHi: "डायलिसिस",
-      enabled: facility.capabilities.hasDialysis,
-      Icon: Activity,
-    },
-    {
-      key: "24x7",
-      labelEn: "Open 24×7",
-      labelHi: "24×7 खुला",
-      enabled: facility.capabilities.is24x7,
-      Icon: Clock,
-    },
-    {
-      key: "abdm",
-      labelEn: "ABDM Integrated",
-      labelHi: "ABDM एकीकृत",
-      enabled: facility.abdmIntegrated,
-      Icon: ShieldCheck,
-    },
-  ];
+  const { known: knownServices } = splitCapabilities(facility);
 
   const emergencyDial = pickDialableNumber(facility.emergencyPhone);
   const phoneDial = pickDialableNumber(facility.phone);
@@ -286,29 +231,14 @@ export default async function HospitalDetailPage({
           },
         }),
     medicalSpecialty: facility.specialties,
-    availableService: capabilities
-      .filter((c) => c.enabled)
-      .map((c) => ({
-        "@type": "MedicalProcedure",
-        name: c.labelEn,
-      })),
+    availableService: knownServices.map(({ label }) => ({
+      "@type": "MedicalProcedure",
+      name: label.en,
+    })),
     ...(facility.capabilities.is24x7
       ? { openingHours: "Mo-Su 00:00-23:59" }
       : {}),
   };
-
-  const directionsHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-    // An approximate pin would send people to the wrong place: search by address.
-    facility.locationApproximate
-      ? [
-          facility.name,
-          facility.addressEn,
-          facility.district,
-          facility.state,
-          facility.pincode,
-        ].join(", ")
-      : `${facility.latitude},${facility.longitude}`,
-  )}`;
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#F7F8FA]">
@@ -374,13 +304,7 @@ export default async function HospitalDetailPage({
               ))}
             </nav>
 
-            <a
-              href="tel:108"
-              className="hidden items-center gap-1.5 rounded-full border border-[#F43F5E]/30 bg-[#F43F5E]/10 px-3 py-1.5 text-xs font-bold text-[#BE123C] hover:bg-[#F43F5E]/20 sm:inline-flex"
-            >
-              <PhoneCall className="size-3.5" aria-hidden="true" />
-              <span>108 / 112</span>
-            </a>
+            <EmergencyLink displayLang={displayLang} />
           </div>
         </div>
       </header>
@@ -402,7 +326,7 @@ export default async function HospitalDetailPage({
                 <Badge className="border-[#F43F5E]/40 bg-[#F43F5E]/20 text-[#FECDD3]">
                   <Siren className="size-3.5" aria-hidden="true" />
                   <span>
-                    {displayLang === "hi" ? "24×7 आपातकालीन" : "24×7 Emergency"}
+                    {pickText(knownServices[0]!.label, displayLang)}
                   </span>
                 </Badge>
               ) : null}
@@ -412,8 +336,22 @@ export default async function HospitalDetailPage({
                 </Badge>
               ) : null}
               <Badge variant="pillDark">
-                {facility.facilityType.replace(/_/g, " ")}
+                {pickText(
+                  getFacilityTypeLabel(facility.facilityType),
+                  displayLang,
+                )}
               </Badge>
+              {facility.abdmIntegrated ? (
+                <Badge variant="pillDark">
+                  {displayLang === "hi" ? "ABDM एकीकृत" : "ABDM integrated"}
+                </Badge>
+              ) : null}
+              {facility.rating !== null ? (
+                <Badge variant="pillDark">
+                  <Star className="fill-[#F97316] text-[#F97316]" aria-hidden="true" />
+                  {facility.rating.toFixed(1)}
+                </Badge>
+              ) : null}
               {result.source === "demo" ? (
                 <Badge className="border-[#FDBA74]/40 bg-[#F97316]/20 text-[#FDBA74]">
                   {displayLang === "en"
@@ -516,7 +454,7 @@ export default async function HospitalDetailPage({
               )}
               <Button asChild variant="pillDark" className="rounded-full">
                 <a
-                  href={directionsHref}
+                  href={buildDirectionsUrl(facility)}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -526,6 +464,12 @@ export default async function HospitalDetailPage({
                   </span>
                 </a>
               </Button>
+              <WhatsAppShareButton
+                facility={facility}
+                displayLang={displayLang}
+                variant="pillDark"
+                className="rounded-full"
+              />
               {toSafeHttpUrl(facility.website) ? (
                 <Button asChild variant="pillDark" className="rounded-full">
                   <a
@@ -553,57 +497,12 @@ export default async function HospitalDetailPage({
           </p>
         ) : null}
 
-        {/* Capacity Snapshot */}
-        <section
-          aria-label="Hospital bed capacity"
-          className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4"
-        >
-          <div className="rounded-2xl border border-[#E3ECF7] bg-white p-4 text-center shadow-xs">
-            <p className="font-serif text-3xl font-bold text-[#0F1E3D]">
-              {facility.totalBeds.toLocaleString("en-IN")}
-            </p>
-            <p className="mt-1 text-xs font-semibold text-slate-600">
-              {displayLang === "hi" ? "कुल बेड" : "Total Beds"}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-[#E3ECF7] bg-white p-4 text-center shadow-xs">
-            <p className="font-serif text-3xl font-bold text-[#0F766E]">
-              {facility.icuBeds.toLocaleString("en-IN")}
-            </p>
-            <p className="mt-1 text-xs font-semibold text-slate-600">
-              {displayLang === "hi" ? "आईसीयू बेड" : "ICU Beds"}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-[#E3ECF7] bg-white p-4 text-center shadow-xs">
-            <p className="font-serif text-3xl font-bold text-[#0F1E3D]">
-              {facility.ventilators.toLocaleString("en-IN")}
-            </p>
-            <p className="mt-1 text-xs font-semibold text-slate-600">
-              {displayLang === "hi" ? "वेंटिलेटर" : "Ventilators"}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-[#E3ECF7] bg-white p-4 text-center shadow-xs">
-            <p className="inline-flex items-center justify-center gap-1 font-serif text-3xl font-bold text-[#F97316]">
-              {facility.rating !== null ? (
-                <>
-                  <span>{facility.rating.toFixed(1)}</span>
-                  <Star className="size-5 fill-[#F97316] text-[#F97316]" aria-hidden="true" />
-                </>
-              ) : (
-                <span>{doctors.length}</span>
-              )}
-            </p>
-            <p className="mt-1 text-xs font-semibold text-slate-600">
-              {facility.rating !== null
-                ? displayLang === "hi"
-                  ? "रेटिंग"
-                  : "Rating"
-                : displayLang === "hi"
-                  ? "पंजीकृत डॉक्टर"
-                  : "Linked Doctors"}
-            </p>
-          </div>
-        </section>
+        <BedSnapshot
+          totalBeds={facility.totalBeds}
+          icuBeds={facility.icuBeds}
+          ventilators={facility.ventilators}
+          displayLang={displayLang}
+        />
 
         {/* Capability Matrix + Specialties & Schemes */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -613,38 +512,10 @@ export default async function HospitalDetailPage({
               <span className={displayLang === "hi" ? "font-devanagari" : ""}>
                 {displayLang === "hi"
                   ? "उपलब्ध सेवाएँ और सुविधाएँ"
-                  : "Clinical Capability Matrix"}
+                  : "Services"}
               </span>
             </h2>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {capabilities.map(({ key, labelEn, labelHi, enabled, Icon }) => (
-                <div
-                  key={key}
-                  className={cn(
-                    "flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold leading-[1.45]",
-                    enabled
-                      ? "border-[#14B8A6]/35 bg-[#14B8A6]/10 text-[#0F766E]"
-                      : "border-slate-200 bg-slate-50 text-slate-400",
-                  )}
-                >
-                  <span className="flex items-center gap-2">
-                    <Icon className="size-4 shrink-0" aria-hidden="true" />
-                    <span className={displayLang === "hi" ? "font-devanagari" : ""}>
-                      {displayLang === "hi" ? labelHi : labelEn}
-                    </span>
-                  </span>
-                  <span className="text-[11px] font-bold">
-                    {enabled
-                      ? displayLang === "hi"
-                        ? "उपलब्ध"
-                        : "Yes"
-                      : displayLang === "hi"
-                        ? "नहीं"
-                        : "No"}
-                  </span>
-                </div>
-              ))}
-            </div>
+            <ServiceList facility={facility} displayLang={displayLang} />
           </section>
 
           <section className="space-y-5 rounded-3xl border border-[#E3ECF7] bg-white p-6 shadow-xs lg:col-span-5">
@@ -662,9 +533,7 @@ export default async function HospitalDetailPage({
                 </div>
               ) : (
                 <p className="text-xs text-slate-500">
-                  {displayLang === "hi"
-                    ? "सूचीबद्ध नहीं"
-                    : "General medical care"}
+                  {pickText(SITE_COPY.notKnown, displayLang)}
                 </p>
               )}
             </div>
@@ -841,7 +710,7 @@ export default async function HospitalDetailPage({
           )}
         </section>
 
-        {/* Nearby Emergency Alternatives */}
+        {/* Other hospitals nearby */}
         {nearbyFacilities.length > 0 ? (
           <section className="rounded-3xl border border-[#E3ECF7] bg-white p-6 shadow-xs">
             <h2 className="mb-4 flex items-center gap-2 font-serif text-xl font-semibold text-[#0F1E3D]">
@@ -849,7 +718,7 @@ export default async function HospitalDetailPage({
               <span className={displayLang === "hi" ? "font-devanagari" : ""}>
                 {displayLang === "hi"
                   ? "निकटतम वैकल्पिक अस्पताल"
-                  : "Nearby Emergency Alternatives"}
+                  : "Other hospitals nearby"}
               </span>
             </h2>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -897,6 +766,34 @@ export default async function HospitalDetailPage({
             </div>
           </section>
         ) : null}
+
+        <section className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-[#E3ECF7] bg-white px-5 py-4 sm:flex-row sm:items-center">
+          <p
+            className={cn(
+              "text-sm leading-relaxed text-slate-600",
+              displayLang === "hi" ? "font-devanagari" : "",
+            )}
+          >
+            {pickText(SITE_COPY.reportInvite, displayLang)}
+          </p>
+          <ReportInfoDialog
+            facilitySlug={facility.slug}
+            facilityName={displayLang === "hi" ? facility.nameHi : facility.name}
+            displayLang={displayLang}
+          >
+            <Button type="button" variant="outline" className="rounded-full">
+              <Flag aria-hidden="true" />
+              <span className={displayLang === "hi" ? "font-devanagari" : ""}>
+                {pickText(
+                  primaryDial
+                    ? SITE_COPY.reportWrongInfo
+                    : SITE_COPY.addPhoneNumber,
+                  displayLang,
+                )}
+              </span>
+            </Button>
+          </ReportInfoDialog>
+        </section>
 
         {/* Provenance & Disclaimer */}
         <section className="rounded-2xl border border-slate-200 bg-white px-5 py-4 text-xs leading-relaxed text-slate-600">

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { PhoneCall } from "lucide-react";
+import { EmergencyLink } from "@/components/EmergencyLink";
 import { SITE_COPY } from "@/lib/i18n/dictionary";
 import type { DisplayLang } from "@/lib/i18n/types";
 import { cn } from "@/lib/utils";
@@ -96,13 +96,7 @@ export function BrandHeader({
       </a>
 
       <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-        <a
-          href="tel:108"
-          className="hidden items-center gap-1.5 rounded-full border border-[#F43F5E]/30 bg-[#F43F5E]/10 px-3 py-1.5 text-xs font-bold leading-normal text-[#BE123C] transition-colors hover:bg-[#F43F5E]/20 md:inline-flex"
-        >
-          <PhoneCall className="size-3.5" aria-hidden="true" />
-          <span>108 / 112</span>
-        </a>
+        <EmergencyLink displayLang={displayLang} />
 
         <div
           role="group"

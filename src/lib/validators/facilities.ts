@@ -121,7 +121,8 @@ export const facilitySummarySchema = z.object({
   slug: z.string().min(1),
   name: z.string().min(1),
   nameHi: z.string().min(1),
-  facilityType: facilityTypeSchema,
+  /** Null when the source does not say who runs the hospital. */
+  facilityType: facilityTypeSchema.nullable(),
   addressEn: z.string().min(1),
   addressHi: z.string().min(1),
   city: z.string().min(1),
@@ -141,6 +142,7 @@ export const facilitySummarySchema = z.object({
   capabilities: facilityCapabilitiesSchema,
   schemes: z.array(z.string()),
   specialties: z.array(z.string()),
+  /** 0 means the source gave no number, not that the hospital has no beds. */
   totalBeds: z.number().int().nonnegative(),
   icuBeds: z.number().int().nonnegative(),
   source: z.string().min(1),

@@ -37,7 +37,7 @@ interface FacilityRow {
   slug: string;
   name: string;
   name_hi: string;
-  facility_type: FacilityTypeValue;
+  facility_type: FacilityTypeValue | null;
   address_en: string;
   address_hi: string;
   city: string;
@@ -138,7 +138,7 @@ function mapFacilityRowToSummary(row: FacilityRow): FacilitySummary {
     slug: row.slug,
     name: row.name,
     nameHi: row.name_hi,
-    facilityType: row.facility_type,
+    facilityType: row.facility_type ?? null,
     addressEn: row.address_en,
     addressHi: row.address_hi,
     city: row.city,

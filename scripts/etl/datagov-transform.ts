@@ -8,6 +8,7 @@ import {
   isValidIndianPincode,
   slugify,
 } from "./csv-utils";
+import { mapFacilityType } from "./facility-type";
 import { locateByPincode, type PincodeCentroids } from "./pincode-centroids";
 
 export function cleanGovValue(raw: unknown): string {
@@ -42,16 +43,6 @@ function parseCombinedCoords(raw: unknown): { lat: number; lng: number } | null 
   return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
 }
 
-function mapCategory(rawCategory: string, rawCareType: string, name: string): FacilityType {
-  const hay = `${rawCategory} ${rawCareType} ${name}`.toUpperCase();
-  if (hay.includes("AIIMS") || hay.includes("TERTIARY")) return "AIIMS_TERTIARY";
-  if (hay.includes("CHC") || hay.includes("COMMUNITY HEALTH")) return "COMMUNITY_HEALTH_CENTER";
-  if (hay.includes("TRUST") || hay.includes("CHARITABLE") || hay.includes("NGO")) return "TRUST";
-  if (hay.includes("PRIVATE") || hay.includes("CORPORATE")) return "PRIVATE";
-  if (hay.includes("BLOOD BANK")) return "BLOOD_BANK_STANDALONE";
-  return "GOVERNMENT";
-}
-
 /** No Indian hospital comes close to this; larger values are data errors. */
 const MAX_PLAUSIBLE_BEDS = 5000;
 
@@ -78,7 +69,7 @@ export interface NormalizedRow {
   hfrId: string | null;
   name: string;
   nameHi: string;
-  facilityType: FacilityType;
+  facilityType: FacilityType | null;
   addressEn: string;
   addressHi: string;
   city: string;
@@ -239,7 +230,8 @@ export function transformRecord(
     facilitiesText.includes("picu");
   const hasDialysis =
     facilitiesText.includes("dialysis") || specialtiesText.includes("nephro");
-  const is24x7 = emergencyServiceVal.includes("24") || hasEmergency;
+  // Having an emergency number does not mean the hospital is open all night.
+  const is24x7 = emergencyServiceVal.includes("24");
   const ayushmanEmpaneled =
     empanelmentLower.includes("pmjay") ||
     empanelmentLower.includes("ayushman") ||
@@ -254,7 +246,7 @@ export function transformRecord(
       // The id and slug above use the raw name so existing links keep working.
       name: tidyText(name),
       nameHi: tidyText(name),
-      facilityType: mapCategory(
+      facilityType: mapFacilityType(
         cleanGovValue(rec.hospital_category),
         cleanGovValue(rec._hospital_care_type),
         name,

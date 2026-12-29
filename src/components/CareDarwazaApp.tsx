@@ -21,7 +21,7 @@ import {
   useStatsSummaryQuery,
 } from "@/hooks/useCareDarwazaApi";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { isWithinIndiaBounds } from "@/lib/geo/grid";
+import { locateVisitor } from "@/lib/geolocate";
 import { MAP_REGION_PRESETS, SITE_COPY } from "@/lib/i18n/dictionary";
 import { pickText, type DisplayLang } from "@/lib/i18n/types";
 import type {
@@ -423,36 +423,24 @@ export function CareDarwazaApp() {
     }
   };
 
-  const handleUseMyLocation = () => {
+  const handleUseMyLocation = async () => {
     setLocationNotice(null);
     setGeoToast(null);
-    if (!navigator.geolocation) {
-      const msg = pickText(SITE_COPY.locationDenied, displayLang);
-      setLocationNotice(msg);
-      setGeoToast(msg);
+    setIsLocating(true);
+    const result = await locateVisitor();
+    setIsLocating(false);
+    if (result.ok) {
+      setUserCoords({ lat: result.lat, lng: result.lng });
       return;
     }
-    setIsLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setIsLocating(false);
-        const { latitude, longitude } = pos.coords;
-        if (!isWithinIndiaBounds(latitude, longitude)) {
-          const msg = pickText(SITE_COPY.locationOutsideIndia, displayLang);
-          setLocationNotice(msg);
-          setGeoToast(msg);
-          return;
-        }
-        setUserCoords({ lat: latitude, lng: longitude });
-      },
-      () => {
-        setIsLocating(false);
-        const msg = pickText(SITE_COPY.locationDenied, displayLang);
-        setLocationNotice(msg);
-        setGeoToast(msg);
-      },
-      { timeout: 8000, maximumAge: 60_000 },
+    const msg = pickText(
+      result.reason === "outside_india"
+        ? SITE_COPY.locationOutsideIndia
+        : SITE_COPY.locationDenied,
+      displayLang,
     );
+    setLocationNotice(msg);
+    setGeoToast(msg);
   };
 
   const handleClearAllFilters = () => {
@@ -544,7 +532,7 @@ export function CareDarwazaApp() {
               isLocating={isLocating}
               hasUserCoords={Boolean(userCoords)}
               locationNotice={locationNotice}
-              onUseMyLocation={handleUseMyLocation}
+              onUseMyLocation={() => void handleUseMyLocation()}
               onClearLocation={() => setUserCoords(null)}
               onTickerClick={handleTickerClick}
             />

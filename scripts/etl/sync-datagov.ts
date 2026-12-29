@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
 import { Prisma, PrismaClient } from "@prisma/client";
+import { loadEnvLocalIfMissing } from "../load-env";
+import { applyApprovedReports } from "./approved-reports";
 import {
   resolveLocation,
   transformRecord,
@@ -10,24 +10,6 @@ import { loadPincodeCentroids } from "./pincode-centroids";
 
 const PAGE_SIZE = 500;
 const CHUNK_SIZE = 500;
-
-function loadEnvLocalIfMissing(): void {
-  const envPath = path.resolve(process.cwd(), ".env.local");
-  if (!existsSync(envPath)) return;
-  const content = readFileSync(envPath, "utf8");
-  for (const line of content.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eqIdx = trimmed.indexOf("=");
-    if (eqIdx <= 0) continue;
-    const key = trimmed.slice(0, eqIdx).trim();
-    const rawVal = trimmed.slice(eqIdx + 1).trim();
-    const val = rawVal.replace(/^["']|["']$/g, "");
-    if (!(key in process.env) && val) {
-      process.env[key] = val;
-    }
-  }
-}
 
 interface DataGovHospitalResponse {
   total?: number;
@@ -122,7 +104,12 @@ async function main(): Promise<void> {
   }
 
   const pincodes = loadPincodeCentroids();
-  const prisma = dryRun ? null : new PrismaClient();
+  // Long bulk writes can stall on the transaction pooler, so skip it if we can.
+  const prisma = dryRun
+    ? null
+    : new PrismaClient({
+        datasourceUrl: process.env.DIRECT_URL || process.env.DATABASE_URL,
+      });
   const seenKeys = new Set<string>();
   const seenSlugs = new Set<string>();
   const rejectCounts: Record<string, number> = {};
@@ -138,6 +125,7 @@ async function main(): Promise<void> {
   let totalAccepted = 0;
   let totalApproximate = 0;
   let totalUpserted = 0;
+  let typeUnknown = 0;
   const statesSeen = new Set<string>();
 
   const flush = async (): Promise<void> => {
@@ -156,6 +144,7 @@ async function main(): Promise<void> {
     }
     totalAccepted += 1;
     if (result.row.locationApproximate) totalApproximate += 1;
+    if (result.row.facilityType === null) typeUnknown += 1;
     statesSeen.add(result.row.state);
     chunk.push(result.row);
     if (chunk.length >= CHUNK_SIZE) await flush();
@@ -196,6 +185,7 @@ async function main(): Promise<void> {
     for (const rec of corrected) await processRecord(rec);
     for (const rec of byPincode) await processRecord(rec);
     await flush();
+    const correctionsReapplied = prisma ? await applyApprovedReports(prisma) : 0;
 
     console.info(
       JSON.stringify({
@@ -208,6 +198,8 @@ async function main(): Promise<void> {
         totalApproximate,
         coordsContradictingPincode: corrected.length,
         totalUpserted,
+        correctionsReapplied,
+        typeUnknown,
         statesCovered: statesSeen.size,
         rejectCounts,
       }),

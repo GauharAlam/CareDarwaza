@@ -179,4 +179,52 @@ test.describe("CareDarwaza E2E verification suite", () => {
       Math.floor(canvasMetrics.cssW * canvasMetrics.dpr) - 2,
     );
   });
+
+  test("emergency page has one-tap calls and finds hospitals by PIN or location", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/");
+    await page.getByRole("link", { name: "Emergency", exact: true }).click();
+    await expect(page).toHaveURL(/\/emergency$/);
+    await expect(page.locator('a[href="tel:112"]')).toBeInViewport();
+    await expect(page.locator('a[href="tel:108"]')).toBeInViewport();
+
+    await page.getByRole("searchbox").fill("Patna");
+    await page.getByRole("searchbox").press("Enter");
+    await expect(page.getByRole("link", { name: /AIIMS.*Patna/i }).first()).toBeVisible();
+
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 28.5672, longitude: 77.21 });
+    await page.getByRole("button", { name: /Use my location/i }).click();
+    await expect(page.getByText(/^0\.\d km/).first()).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("hospital page shares on WhatsApp and checks a report before sending", async ({
+    page,
+  }) => {
+    await page.goto("/hospital/aiims-patna?lang=en");
+    const share = page.getByRole("link", { name: "Share on WhatsApp" });
+    await expect(share).toHaveAttribute(
+      "href",
+      /^https:\/\/wa\.me\/\?text=.*hospital%2Faiims-patna/,
+    );
+
+    await page.getByRole("button", { name: "Report wrong info" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox").fill("108");
+    await dialog.getByRole("button", { name: "Send" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("10-digit mobile");
+
+    // The demo dataset has nowhere to save, and must say so.
+    await dialog.getByRole("textbox").fill("0612 2451070");
+    await dialog.getByRole("button", { name: "Send" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("could not be saved");
+  });
 });

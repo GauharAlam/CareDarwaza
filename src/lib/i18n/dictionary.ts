@@ -58,6 +58,30 @@ export const SITE_COPY = {
     en: "Phone not available",
     hi: "फ़ोन नंबर उपलब्ध नहीं",
   },
+  notKnown: { en: "Not known", hi: "जानकारी नहीं" },
+  bedsNotKnown: {
+    en: "Bed numbers are not known. Please ask the hospital.",
+    hi: "बेड की संख्या की जानकारी नहीं है। कृपया अस्पताल से पूछें।",
+  },
+  servicesNotKnown: {
+    en: "We do not know which services this hospital has. Please ask before you go.",
+    hi: "इस अस्पताल की सेवाओं की जानकारी हमारे पास नहीं है। जाने से पहले पूछ लें।",
+  },
+  otherServicesNotKnown: {
+    en: "Not known, please ask the hospital:",
+    hi: "जानकारी नहीं, कृपया अस्पताल से पूछें:",
+  },
+  shareWhatsApp: { en: "Share on WhatsApp", hi: "व्हाट्सऐप पर भेजें" },
+  reportWrongInfo: { en: "Report wrong info", hi: "गलत जानकारी बताएँ" },
+  reportInvite: {
+    en: "Is something here wrong or missing? You can help others by telling us.",
+    hi: "यहाँ कुछ गलत है या छूट गया है? हमें बताकर दूसरों की मदद करें।",
+  },
+  addPhoneNumber: {
+    en: "Know the number? Tell us",
+    hi: "नंबर पता है? हमें बताएँ",
+  },
+  emergencyLink: { en: "Emergency", hi: "आपातकाल" },
   approximateLocation: { en: "Approximate location", hi: "अनुमानित स्थान" },
   approximateLocationNote: {
     en: "The government record has no exact map position, so this hospital is placed by its PIN code area. Check the address before you travel.",
@@ -162,6 +186,140 @@ export const COMING_SOON_COPY: Record<
     href: "https://www.nmc.org.in/information-desk/indian-medical-register/",
   },
 };
+
+export const REPORT_COPY = {
+  title: { en: "Report wrong information", hi: "गलत जानकारी बताएँ" },
+  intro: {
+    en: "We check every report before we change anything.",
+    hi: "कुछ भी बदलने से पहले हम हर सूचना की जाँच करते हैं।",
+  },
+  whatIsWrong: { en: "What should we correct?", hi: "क्या ठीक करना है?" },
+  kindPhone: { en: "Phone number", hi: "फ़ोन नंबर" },
+  kindType: { en: "Government or private", hi: "सरकारी या निजी" },
+  kindOther: { en: "Something else", hi: "कुछ और" },
+  phoneLabel: {
+    en: "Correct phone number, with area code",
+    hi: "सही फ़ोन नंबर, एरिया कोड के साथ",
+  },
+  phoneInvalid: {
+    en: "Enter a 10-digit mobile number, or a landline with its area code.",
+    hi: "10 अंकों का मोबाइल नंबर या एरिया कोड के साथ लैंडलाइन नंबर लिखें।",
+  },
+  typeLabel: { en: "This hospital is", hi: "यह अस्पताल है" },
+  noteLabel: {
+    en: "What is wrong? For example: closed, or wrong address",
+    hi: "क्या गलत है? जैसे: अस्पताल बंद है, या पता गलत है",
+  },
+  noteInvalid: {
+    en: "Write a few words so we know what to check.",
+    hi: "कुछ शब्द लिखें ताकि हम जाँच सकें।",
+  },
+  privacy: {
+    en: "Please do not write patient names or medical details.",
+    hi: "कृपया मरीज़ का नाम या बीमारी की जानकारी न लिखें।",
+  },
+  send: { en: "Send", hi: "भेजें" },
+  sending: { en: "Sending…", hi: "भेज रहे हैं…" },
+  close: { en: "Close", hi: "बंद करें" },
+  thanksTitle: { en: "Thank you", hi: "धन्यवाद" },
+  thanksBody: {
+    en: "We will check this and update the hospital if it is right.",
+    hi: "हम इसकी जाँच करेंगे और सही होने पर जानकारी बदल देंगे।",
+  },
+} satisfies Record<string, BilingualText>;
+
+export const EMERGENCY_COPY = {
+  title: { en: "Medical emergency? Call now.", hi: "आपात स्थिति? अभी कॉल करें।" },
+  callMain: { en: "Call 112", hi: "112 पर कॉल करें" },
+  callMainNote: {
+    en: "Ambulance, police and fire, anywhere in India",
+    hi: "एम्बुलेंस, पुलिस और दमकल, पूरे भारत में",
+  },
+  callAmbulance: { en: "Call 108", hi: "108 पर कॉल करें" },
+  callAmbulanceNote: {
+    en: "Ambulance, in most states",
+    hi: "एम्बुलेंस, अधिकतर राज्यों में",
+  },
+  tellThem: {
+    en: "Tell them: the exact place and a landmark, what happened, and how many people need help.",
+    hi: "उन्हें बताएँ: सही जगह और पास की पहचान, क्या हुआ, और कितने लोगों को मदद चाहिए।",
+  },
+  otherNumbers: { en: "Other helplines", hi: "अन्य हेल्पलाइन" },
+  nearestTitle: { en: "Hospitals near you", hi: "आपके पास के अस्पताल" },
+  nearestNote: {
+    en: "We cannot tell if a hospital is open or has a free bed. Call before you go if you can.",
+    hi: "अस्पताल खुला है या बेड खाली है, यह हमें पता नहीं। हो सके तो जाने से पहले कॉल करें।",
+  },
+  locationBlocked: {
+    en: "We could not get your location. Type your PIN code or city.",
+    hi: "आपका स्थान नहीं मिल सका। अपना पिन कोड या शहर लिखें।",
+  },
+  locationOutsideIndia: {
+    en: "Your location seems to be outside India. Type a PIN code or city.",
+    hi: "आपका स्थान भारत से बाहर लग रहा है। पिन कोड या शहर लिखें।",
+  },
+  searchLabel: { en: "PIN code or city", hi: "पिन कोड या शहर" },
+  or: { en: "or", hi: "या" },
+  loading: { en: "Finding hospitals…", hi: "अस्पताल खोज रहे हैं…" },
+  listedTitle: {
+    en: "Emergency service listed",
+    hi: "आपातकालीन सेवा दर्ज है",
+  },
+  othersTitle: { en: "Other hospitals", hi: "अन्य अस्पताल" },
+  othersNote: {
+    en: "We do not know if these have an emergency ward.",
+    hi: "इनमें आपातकालीन वार्ड है या नहीं, यह हमें पता नहीं।",
+  },
+  none: {
+    en: "We found no hospital here. Call 112 or 108, or try a nearby city.",
+    hi: "यहाँ कोई अस्पताल नहीं मिला। 112 या 108 पर कॉल करें, या पास का शहर लिखें।",
+  },
+  failed: {
+    en: "Hospitals could not be loaded. Call 112 or 108 now.",
+    hi: "अस्पताल लोड नहीं हो सके। अभी 112 या 108 पर कॉल करें।",
+  },
+  retry: { en: "Try again", hi: "फिर कोशिश करें" },
+  directions: { en: "Directions", hi: "रास्ता देखें" },
+  needBlood: { en: "Need blood?", hi: "रक्त चाहिए?" },
+  allHospitals: { en: "All hospitals", hi: "सभी अस्पताल" },
+} satisfies Record<string, BilingualText>;
+
+export const EMERGENCY_HELPLINES: ReadonlyArray<{
+  /** Digits to dial. */
+  number: string;
+  display: string;
+  label: BilingualText;
+}> = [
+  {
+    number: "102",
+    display: "102",
+    label: {
+      en: "Ambulance for pregnant women and babies, in many states",
+      hi: "गर्भवती महिला और शिशु के लिए एम्बुलेंस, कई राज्यों में",
+    },
+  },
+  {
+    number: "104",
+    display: "104",
+    label: {
+      en: "Health advice, in many states",
+      hi: "स्वास्थ्य सलाह, कई राज्यों में",
+    },
+  },
+  {
+    number: "1800116117",
+    display: "1800 116 117",
+    label: { en: "Poisoning help, AIIMS Delhi, 24×7", hi: "ज़हर संबंधी मदद, एम्स दिल्ली, 24×7" },
+  },
+  {
+    number: "14416",
+    display: "14416",
+    label: {
+      en: "Tele MANAS, mental health support, 24×7",
+      hi: "टेली मानस, मानसिक स्वास्थ्य सहायता, 24×7",
+    },
+  },
+];
 
 export const HOSPITAL_FILTER_CHIPS: ReadonlyArray<{
   key: FacilityFilterChip;

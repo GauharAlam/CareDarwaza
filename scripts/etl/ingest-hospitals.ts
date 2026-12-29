@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { Prisma, PrismaClient, type FacilityType } from "@prisma/client";
 import { findStateMeta } from "@/data/states-metadata";
 import { toSafeHttpUrl } from "@/lib/url-safety";
+import { applyApprovedReports } from "./approved-reports";
 import {
   escapeCsvField,
   isValidIndiaCoords,
@@ -13,6 +14,7 @@ import {
   slugify,
   streamCsvRecords,
 } from "./csv-utils";
+import { mapFacilityType } from "./facility-type";
 
 const CHUNK_SIZE = 1000;
 
@@ -22,7 +24,7 @@ interface NormalizedFacilityRow {
   hfrId: string | null;
   name: string;
   nameHi: string;
-  facilityType: FacilityType;
+  facilityType: FacilityType | null;
   addressEn: string;
   addressHi: string;
   city: string;
@@ -50,16 +52,6 @@ interface NormalizedFacilityRow {
   source: string;
   sourceDatasetId: string;
   sourceRecordId: string | null;
-}
-
-function mapFacilityType(raw: string | undefined): FacilityType {
-  const norm = (raw ?? "").trim().toUpperCase();
-  if (norm.includes("AIIMS") || norm.includes("TERTIARY")) return "AIIMS_TERTIARY";
-  if (norm.includes("BLOOD")) return "BLOOD_BANK_STANDALONE";
-  if (norm.includes("CHC") || norm.includes("COMMUNITY")) return "COMMUNITY_HEALTH_CENTER";
-  if (norm.includes("TRUST") || norm.includes("CHARITABLE") || norm.includes("NGO")) return "TRUST";
-  if (norm.includes("PRIVATE") || norm.includes("CORPORATE")) return "PRIVATE";
-  return "GOVERNMENT";
 }
 
 function splitList(raw: string | undefined): string[] {
@@ -332,7 +324,7 @@ async function main(): Promise<void> {
         hfrId,
         name,
         nameHi: (record.name_hi ?? "").trim() || name,
-        facilityType: mapFacilityType(record.facility_type),
+        facilityType: mapFacilityType(record.facility_type ?? "", "", name),
         addressEn: (record.address_en ?? "").trim() || `${city}, ${district}, ${state}`,
         addressHi: (record.address_hi ?? "").trim() || (record.address_en ?? "").trim() || `${city}, ${district}, ${state}`,
         city,
@@ -375,6 +367,7 @@ async function main(): Promise<void> {
       totalUpserted += chunk.length;
       chunk.length = 0;
     }
+    await applyApprovedReports(prisma);
 
     console.info(
       JSON.stringify({

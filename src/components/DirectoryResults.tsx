@@ -381,7 +381,8 @@ export function DirectoryResults({
                           ) : null}
                           {fac.capabilities.hasEmergency ? (
                             <Badge variant="emergency">
-                              {displayLang === "hi" ? "24×7 आपात" : "24×7 Emergency"}
+                              {fac.capabilities.is24x7 ? "24×7 " : ""}
+                              {displayLang === "hi" ? "आपातकालीन" : "Emergency"}
                             </Badge>
                           ) : null}
                         </div>
@@ -443,7 +444,9 @@ export function DirectoryResults({
 
                       <div className="flex flex-wrap gap-1.5">
                         {fac.capabilities.hasIcu ? (
-                          <Badge variant="accentSoft">ICU {fac.icuBeds}</Badge>
+                          <Badge variant="accentSoft">
+                            ICU{fac.icuBeds > 0 ? ` ${fac.icuBeds}` : ""}
+                          </Badge>
                         ) : null}
                         {fac.capabilities.hasBloodBank ? (
                           <Badge variant="accentSoft">

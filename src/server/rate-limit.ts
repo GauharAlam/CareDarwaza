@@ -1,7 +1,7 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 
-export type RateLimitTier = "health" | "read_light" | "read_search";
+export type RateLimitTier = "health" | "read_light" | "read_search" | "write";
 
 export interface RateLimitDecision {
   allowed: boolean;
@@ -16,6 +16,8 @@ const TIER_CONFIG: Record<RateLimitTier, { limit: number; windowMs: number }> = 
   health: { limit: 30, windowMs: 60_000 },
   read_light: { limit: 90, windowMs: 60_000 },
   read_search: { limit: 60, windowMs: 60_000 },
+  // Many phones share one address on Indian mobile networks, so not too low.
+  write: { limit: 10, windowMs: 600_000 },
 };
 
 const MAX_MEMORY_KEYS = 5_000;
@@ -50,7 +52,7 @@ function getUpstashLimiter(tier: RateLimitTier): Ratelimit | null {
   const cfg = TIER_CONFIG[tier];
   const limiter = new Ratelimit({
     redis,
-    limiter: Ratelimit.slidingWindow(cfg.limit, "1 m"),
+    limiter: Ratelimit.slidingWindow(cfg.limit, `${cfg.windowMs} ms`),
     prefix: `cd:rl:${tier}`,
     analytics: false,
   });
@@ -112,7 +114,11 @@ function checkMemoryRateLimit(
   };
 }
 
-export function classifyApiTier(pathname: string): RateLimitTier {
+export function classifyApiTier(
+  pathname: string,
+  method = "GET",
+): RateLimitTier {
+  if (method === "POST") return "write";
   if (pathname === "/api/health") return "health";
   if (
     pathname === "/api/map/grid" ||

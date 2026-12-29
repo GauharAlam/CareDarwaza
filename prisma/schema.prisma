@@ -60,6 +60,18 @@ enum VerificationStatus {
   UNVERIFIED
 }
 
+enum FacilityReportKind {
+  PHONE
+  TYPE
+  OTHER
+}
+
+enum FacilityReportStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model Facility {
   id                  String                                 @id @default(cuid())
   slug                String                                 @unique
@@ -68,7 +80,8 @@ model Facility {
   nameHi              String                                 @map("name_hi")
   taglineEn           String?                                @map("tagline_en")
   taglineHi           String?                                @map("tagline_hi")
-  facilityType        FacilityType                           @map("facility_type")
+  /// Null when the source does not say who runs the hospital. Never guess it.
+  facilityType        FacilityType?                          @map("facility_type")
   addressEn           String                                 @map("address_en")
   addressHi           String                                 @map("address_hi")
   city                String
@@ -111,12 +124,31 @@ model Facility {
 
   bloodCentres BloodCentre[]
   doctors      Doctor[]
+  reports      FacilityReport[]
 
   @@index([state, district])
   @@index([pincode])
   @@index([facilityType])
   @@index([isVerified, hasEmergency, hasIcu, hasBloodBank])
   @@map("facilities")
+}
+
+/// A visitor's correction. Applied to the facility only after review.
+model FacilityReport {
+  id             String               @id @default(cuid())
+  facilityId     String               @map("facility_id")
+  kind           FacilityReportKind
+  suggestedValue String?              @map("suggested_value")
+  note           String?
+  status         FacilityReportStatus @default(PENDING)
+  createdAt      DateTime             @default(now()) @map("created_at")
+  reviewedAt     DateTime?            @map("reviewed_at")
+
+  facility Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([facilityId, status])
+  @@map("facility_reports")
 }
 
 model BloodCentre {
