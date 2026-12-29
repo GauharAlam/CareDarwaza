@@ -1,0 +1,55 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme inline {
+  /* Indigo Meridian & Warm Coral Design Tokens */
+  --color-canvas: #f7f8fa;
+  --color-wave: #e3ecf7;
+  --color-hero-dark: #0f1e3d;
+  --color-map-surface: #16294d;
+  --color-pill-dark: #1e3561;
+  --color-coral: #f97316;
+  --color-coral-hover: #ea580c;
+  --color-hindi-accent: #fdba74;
+  --color-emergency: #f43f5e;
+  --color-verified: #14b8a6;
+
+  --color-background: var(--color-canvas);
+  --color-foreground: #0f1e3d;
+  --color-border: #cbd5e1;
+
+  --font-serif: var(--font-fraunces), Georgia, serif;
+  --font-sans: var(--font-plus-jakarta-sans), var(--font-noto-sans-devanagari), system-ui, sans-serif;
+  --font-devanagari: var(--font-noto-sans-devanagari), var(--font-plus-jakarta-sans), sans-serif;
+}
+
+html,
+body {
+  background-color: #f7f8fa;
+  color: #0f1e3d;
+  overflow-x: hidden;
+}
+
+/* Devanagari matra clipping protection: generous line-height & overflow safety */
+[lang="hi"],
+.font-devanagari {
+  font-family: var(--font-noto-sans-devanagari), var(--font-plus-jakarta-sans), sans-serif;
+  line-height: 1.6;
+}
+
+h1[lang="hi"],
+h2[lang="hi"],
+h3[lang="hi"],
+.heading-hi {
+  font-family: var(--font-noto-sans-devanagari), var(--font-fraunces), serif;
+  line-height: 1.38;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

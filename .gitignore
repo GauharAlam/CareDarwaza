@@ -1,0 +1,28 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# Next.js
+/.next/
+/out/
+next-env.d.ts
+
+# Testing & Playwright
+/coverage
+/playwright-report/
+/test-results/
+/blob-report/
+
+# ETL rejects & temporary data
+/data/
+
+# Environment
+.env
+.env*.local
+!.env.example
+
+# Misc
+.DS_Store
+*.pem
+*.tsbuildinfo

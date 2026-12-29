@@ -1,0 +1,174 @@
+# CareDarwaza — Production Deployment Guide (Vercel + Supabase + Upstash Redis)
+
+This runbook deploys **CareDarwaza** with **zero demo data leakage**, **PostGIS + `pg_trgm` indexes**, **Upstash Redis caching & rate limiting**, and an **hourly Vercel Cron** blood-stock sync job.
+
+---
+
+## 1. Prerequisites
+- A **Supabase** project (Mumbai `ap-south-1` region recommended for low Indian latency)
+- An **Upstash Redis** database (`ap-south-1` / Mumbai or Singapore)
+- A **Vercel** account connected to your GitHub repository
+- Node.js `>= 20` locally for Prisma migrations & ETL ingestion
+
+---
+
+## 2. Enable `postgis` & `pg_trgm` in Supabase
+
+Open **Supabase Dashboard → SQL Editor** and run:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS postgis;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- Verify installed extensions
+SELECT extname, extversion
+FROM pg_extension
+WHERE extname IN ('postgis', 'pg_trgm');
+```
+
+> **Tip:** Both migrations also include `CREATE EXTENSION IF NOT EXISTS`, so running this first guarantees permissions and availability on your Supabase role.
+
+---
+
+## 3. Configure Database URLs & Run Migrations
+
+From **Supabase → Settings → Database → Connection string**, grab both URLs:
+- **`DATABASE_URL`** (Transaction Pooler, port `6543` — used by Vercel serverless functions):
+  ```text
+  postgresql://postgres.<ref>:<password>@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=1&options=-c%20statement_timeout%3D5000
+  ```
+- **`DIRECT_URL`** (Direct / Session mode, port `5432` — used by Prisma CLI migrations & ETL):
+  ```text
+  postgresql://postgres.<ref>:<password>@aws-0-ap-south-1.pooler.supabase.com:5432/postgres
+  ```
+
+Export them in your terminal (or load via `.env.local`) and apply both baseline + hardening-index migrations:
+
+```bash
+export DATABASE_URL="postgresql://..."
+export DIRECT_URL="postgresql://..."
+
+npx prisma migrate deploy
+npx prisma migrate status
+```
+
+Expected applied migrations:
+1. `20261229000000_init_caredarwaza` (`postgis`, `pg_trgm`, tables, GIST, initial GIN, triggers, India bbox checks)
+2. `20261229120000_hardening_indexes` (functional `LOWER()`/`UPPER()` B-tree, `(latitude, longitude)`, partial positive stock, additional `gin_trgm_ops` indexes)
+
+---
+
+## 4. Load Real `data.gov.in` CSV & Build the 25 km Grid
+
+1. Download the official National Identification Number (**NIN**) / **data.gov.in** Health Facilities CSV (GODL-India license) and save it locally under `./data/nin-hospitals.csv` (`/data/` is git-ignored).
+2. Run the streaming ETL ingestion + PostGIS `ST_SnapToGrid` rebuild:
+
+```bash
+npm run etl:hospitals -- ./data/nin-hospitals.csv && npm run etl:grid
+```
+
+3. Update planner statistics so PostgreSQL immediately picks GIST/GIN/B-tree indexes:
+
+```bash
+psql "$DIRECT_URL" -c "ANALYZE facilities; ANALYZE blood_centres; ANALYZE blood_stock; ANALYZE doctors; ANALYZE map_grid_cells;"
+```
+
+4. Check `./data/etl-rejects/<timestamp>.csv` for any quarantined rows (invalid coords, out-of-India bbox, bad PIN, duplicate NIN).
+
+*(Optional staging/dev seed only — never run against real production data unless explicitly intended:)*
+```bash
+npm run db:seed
+# If NODE_ENV=production intentionally (staging DB), requires --confirm-seed:
+npx tsx scripts/etl/seed-dev.ts --confirm-seed
+```
+
+---
+
+## 5. Configure Upstash Redis & Vercel Environment Variables
+
+Generate strong random secrets locally:
+
+```bash
+openssl rand -hex 32   # use for CRON_SECRET
+openssl rand -hex 32   # use for HEALTH_CHECK_TOKEN
+```
+
+Set all required variables in **Vercel Dashboard → Project Settings → Environment Variables** (Production & Preview), or via Vercel CLI:
+
+```bash
+vercel env add DATABASE_URL production
+vercel env add DIRECT_URL production
+vercel env add UPSTASH_REDIS_REST_URL production
+vercel env add UPSTASH_REDIS_REST_TOKEN production
+vercel env add CRON_SECRET production
+vercel env add HEALTH_CHECK_TOKEN production
+vercel env add ABDM_CLIENT_ID production
+vercel env add ABDM_CLIENT_SECRET production
+vercel env add ERAKTKOSH_API_KEY production
+vercel env add GOV_BLOOD_API_URL production
+vercel env add NMC_API_KEY production
+vercel env add NMC_API_URL production
+vercel env add NEXT_PUBLIC_SITE_URL production   # e.g. https://caredarwaza.in
+vercel env add ALLOW_DEMO_DATASET production     # MUST be "false"
+```
+
+---
+
+## 6. Deploy & Verify Hourly Cron
+
+Push to `main` (GitHub Actions `.github/workflows/ci.yml` validates `prisma`, `tsc`, `lint`, `test`, and `build`) or deploy directly:
+
+```bash
+vercel --prod
+```
+
+`vercel.json` registers the hourly blood-stock sync job:
+- **Path:** `/api/cron/sync-blood-stock`
+- **Schedule:** `0 * * * *` (top of every hour, UTC)
+- **Auth:** Vercel automatically sends `Authorization: Bearer ${CRON_SECRET}` on scheduled invocations.
+
+---
+
+## 7. Production Smoke Tests
+
+Replace `https://caredarwaza.in` with your deployed domain:
+
+```bash
+SITE="https://caredarwaza.in"
+
+# 1. Public health check (must return HTTP 200, status: "ok", NO internal latencies/reasons)
+curl -fsS "$SITE/api/health" | jq .
+
+# 2. Authenticated diagnostics check (returns DB & Redis latency/ok status)
+curl -fsS -H "Authorization: Bearer $HEALTH_CHECK_TOKEN" "$SITE/api/health" | jq .
+
+# 3. KPI summary (must show source: "postgres" or "redis", degraded: false)
+curl -fsS "$SITE/api/stats/summary" | jq .
+
+# 4. Pre-binned 25 km map grid (must NOT include raw facility names/phones/addresses)
+curl -fsS "$SITE/api/map/grid?minLat=6.5&maxLat=37.5&minLng=68&maxLng=97.5&mode=nearby" \
+  | jq '{cells: (.data.cells | length), source: .meta.source, firstKeys: (.data.cells[0] | keys)}'
+
+# 5. Facilities, blood & doctor smoke checks
+curl -fsS "$SITE/api/facilities?q=AIIMS%20Patna&filters=emergency,icu" | jq '.meta, (.data.items | length)'
+curl -fsS "$SITE/api/blood?group=O%2B&component=FFP" | jq '.meta, .data.summary'
+curl -fsS "$SITE/api/doctors?verifiedOnly=true&limit=5" | jq '.meta, (.data.items | length)'
+
+# 6. Validation & security header checks
+curl -s -o /dev/null -w "bad_lat=%{http_code}\n" "$SITE/api/facilities?lat=999"
+curl -sI "$SITE/" | grep -iE "content-security-policy|x-frame-options|x-content-type-options|strict-transport-security|referrer-policy"
+
+# 7. Cron endpoint protection (401 without secret, 200 with secret)
+curl -s -o /dev/null -w "cron_unauth=%{http_code}\n" "$SITE/api/cron/sync-blood-stock"
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$SITE/api/cron/sync-blood-stock" | jq .
+```
+
+After loading production scale data, run the `EXPLAIN (ANALYZE, BUFFERS)` checks documented in [QUERY_PLAN_CHECK.md](./QUERY_PLAN_CHECK.md) to confirm GiST, GIN `pg_trgm`, and functional B-tree index usage.
+
+---
+
+## 8. Rollback Checklist
+- **App regression:** Roll back instantly via **Vercel → Deployments → Promote Previous Deployment**.
+- **Schema change:** Never edit an applied migration (`database-geo.md`); ship a forward-fix migration via `npx prisma migrate deploy`.
+- **Redis outage:** No rollback needed — CareDarwaza degrades cleanly to PostgreSQL and bounded in-memory rate limiting.
+- **External API outage:** e-RaktKosh and NMC adapters trip a circuit breaker after 3 failures/60 s and serve PostgreSQL snapshots automatically.
