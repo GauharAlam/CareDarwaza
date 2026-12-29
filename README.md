@@ -136,13 +136,14 @@ Common import commands:
 ```bash
 npm run sync:datagov
 npm run sync:osm
+npm run sync:nin
 npm run sync:hospitals
 npm run etl:grid
 npm run etl:pincodes
 npm run db:seed
 ```
 
-Use `sync:hospitals` for a complete data.gov.in + OSM sync followed by map-grid rebuild.
+Use `sync:hospitals` for a complete data.gov.in + OSM + NIN sync followed by map-grid rebuild.
 
 ## Available Scripts
 
@@ -156,7 +157,7 @@ npm test                # Run Vitest tests
 npm run test:e2e        # Run Playwright tests
 npm run prisma:validate # Validate Prisma schema
 npm run prisma:generate # Generate Prisma client
-npm run sync:hospitals  # Sync data.gov.in and OSM, then rebuild the grid
+npm run sync:hospitals  # Sync data.gov.in, OSM and the NIN list, then rebuild the grid
 npm run reports         # Review pending facility reports
 ```
 

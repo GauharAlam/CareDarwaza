@@ -84,7 +84,8 @@ async function applyPincodeOverrides(
 
 /**
  * Imports hospitals for all of India from OpenStreetMap (ODbL). Run it after
- * every `sync:datagov`, which resets the government rows to their own values.
+ * every `sync:datagov`, which resets the government rows to their own values,
+ * and run `sync:nin` after it.
  * The site must credit "© OpenStreetMap contributors".
  */
 async function main(): Promise<void> {
@@ -112,7 +113,13 @@ async function main(): Promise<void> {
   try {
     const existing = (
       await prisma.facility.findMany({
-        where: { NOT: { id: { startsWith: "fac_osm_" } } },
+        // Only the hospital directory: `sync:nin` runs later and adapts to this.
+        where: {
+          AND: [
+            { NOT: { id: { startsWith: "fac_osm_" } } },
+            { NOT: { id: { startsWith: "fac_nin_" } } },
+          ],
+        },
         select: {
           id: true,
           name: true,

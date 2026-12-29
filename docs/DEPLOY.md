@@ -82,10 +82,13 @@ After migration 5, run `npm run sync:datagov` once. Until then, hospitals of unk
 
    ```bash
    npm run sync:osm -- --dry-run     # counts only, writes nothing
-   npm run sync:hospitals            # data.gov.in, then OpenStreetMap, then the map grid
+   npm run sync:nin -- --dry-run     # same, for the NIN list
+   npm run sync:hospitals            # data.gov.in, OpenStreetMap, NIN list, then the map grid
    ```
 
    Always run `sync:osm` after `sync:datagov`. A hospital in both lists is kept once: the government row gains the exact position, phone and website from the map, and `sync:datagov` alone would undo that. The rows are licensed under ODbL, so keep the "© OpenStreetMap contributors" credit on the site.
+
+   **NIN list:** `sync:nin` adds public hospitals, health centres and dispensaries from "NIN Health Facilities" on data.gov.in (GODL-India). Always run it last. It fills gaps in hospitals the site already has and adds the rest. Sub centres are left out because they have no doctor or beds. The portal dates this list to 2019.
 
    `npm run etl:website-phones` looks for missing phone numbers on the hospitals' own websites and saves them in `scripts/etl/data/website-phones.csv`; `sync:osm` applies them.
 2. Run the streaming ETL ingestion + PostGIS `ST_SnapToGrid` rebuild:
