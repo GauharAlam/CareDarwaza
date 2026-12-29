@@ -17,6 +17,9 @@ export const statsSummaryDataSchema = z.object({
   statesAndUtsCovered: z.number().int().nonnegative(),
   districtsCovered: z.number().int().nonnegative(),
   gridCellsCount: z.number().int().nonnegative(),
+  /** False until a live provider or stored records exist: UI shows "Coming soon". */
+  bloodSearchAvailable: z.boolean(),
+  doctorSearchAvailable: z.boolean(),
   lastSyncedAt: z.string().datetime().nullable(),
 });
 export type StatsSummaryData = z.infer<typeof statsSummaryDataSchema>;

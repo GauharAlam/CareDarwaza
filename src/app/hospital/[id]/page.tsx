@@ -28,9 +28,9 @@ import { Button } from "@/components/ui/button";
 import { SITE_COPY } from "@/lib/i18n/dictionary";
 import { pickText, type DisplayLang } from "@/lib/i18n/types";
 import {
+  pickDialableNumber,
   safeJsonLdStringify,
   toSafeHttpUrl,
-  toSafeTelHref,
 } from "@/lib/url-safety";
 import { cn } from "@/lib/utils";
 import {
@@ -255,13 +255,17 @@ export default async function HospitalDetailPage({
     },
   ];
 
+  const emergencyDial = pickDialableNumber(facility.emergencyPhone);
+  const phoneDial = pickDialableNumber(facility.phone);
+  const primaryDial = emergencyDial ?? phoneDial;
+
   // Schema.org Hospital JSON-LD structured data
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Hospital",
     name: facility.name,
     alternateName: facility.nameHi,
-    telephone: facility.emergencyPhone ?? facility.phone,
+    ...(primaryDial ? { telephone: primaryDial.label } : {}),
     url: toSafeHttpUrl(facility.website) ?? `/hospital/${facility.slug}`,
     identifier: facility.hfrId ?? facility.id,
     address: {
@@ -272,11 +276,15 @@ export default async function HospitalDetailPage({
       postalCode: facility.pincode,
       addressCountry: "IN",
     },
-    geo: {
-      "@type": "GeoCoordinates",
-      latitude: facility.latitude,
-      longitude: facility.longitude,
-    },
+    ...(facility.locationApproximate
+      ? {}
+      : {
+          geo: {
+            "@type": "GeoCoordinates",
+            latitude: facility.latitude,
+            longitude: facility.longitude,
+          },
+        }),
     medicalSpecialty: facility.specialties,
     availableService: capabilities
       .filter((c) => c.enabled)
@@ -290,7 +298,16 @@ export default async function HospitalDetailPage({
   };
 
   const directionsHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-    `${facility.latitude},${facility.longitude}`,
+    // An approximate pin would send people to the wrong place: search by address.
+    facility.locationApproximate
+      ? [
+          facility.name,
+          facility.addressEn,
+          facility.district,
+          facility.state,
+          facility.pincode,
+        ].join(", ")
+      : `${facility.latitude},${facility.longitude}`,
   )}`;
 
   return (
@@ -456,27 +473,47 @@ export default async function HospitalDetailPage({
               ) : null}
             </div>
 
+            {facility.locationApproximate ? (
+              <p
+                className={cn(
+                  "max-w-2xl rounded-xl border border-[#FDBA74]/30 bg-[#1E3561]/80 px-3 py-2 text-xs leading-relaxed text-[#FDBA74] sm:text-sm",
+                  displayLang === "hi" ? "font-devanagari" : "",
+                )}
+              >
+                {pickText(SITE_COPY.approximateLocationNote, displayLang)}
+              </p>
+            ) : null}
+
             {/* Emergency & Action CTAs */}
             <div className="flex flex-wrap gap-2.5 pt-1">
-              {toSafeTelHref(facility.emergencyPhone) ? (
+              {emergencyDial ? (
                 <Button asChild variant="destructive" className="rounded-full">
-                  <a href={toSafeTelHref(facility.emergencyPhone)!}>
+                  <a href={emergencyDial.href}>
                     <Siren className="size-4" aria-hidden="true" />
-                    <span>Emergency: {facility.emergencyPhone}</span>
+                    <span>Emergency: {emergencyDial.label}</span>
                   </a>
                 </Button>
               ) : null}
-              {toSafeTelHref(facility.phone) ? (
+              {phoneDial ? (
                 <Button asChild className="rounded-full">
-                  <a href={toSafeTelHref(facility.phone)!}>
+                  <a href={phoneDial.href}>
                     <Phone className="size-4" aria-hidden="true" />
                     <span>
                       {displayLang === "hi" ? "कॉल करें: " : "Call: "}
-                      {facility.phone}
+                      {phoneDial.label}
                     </span>
                   </a>
                 </Button>
-              ) : null}
+              ) : emergencyDial ? null : (
+                <span
+                  className={cn(
+                    "inline-flex items-center rounded-full border border-white/15 px-4 py-2 text-sm font-medium text-[#CBD5E1]",
+                    displayLang === "hi" ? "font-devanagari" : "",
+                  )}
+                >
+                  {pickText(SITE_COPY.phoneUnavailable, displayLang)}
+                </span>
+              )}
               <Button asChild variant="pillDark" className="rounded-full">
                 <a
                   href={directionsHref}

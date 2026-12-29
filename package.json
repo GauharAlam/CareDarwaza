@@ -14,6 +14,7 @@
     "prisma:validate": "prisma validate",
     "prisma:generate": "prisma generate",
     "etl:hospitals": "tsx scripts/etl/ingest-hospitals.ts",
+    "etl:pincodes": "tsx scripts/etl/build-pincode-centroids.ts",
     "etl:grid": "tsx scripts/etl/build-map-grid.ts",
     "sync:datagov": "tsx scripts/etl/sync-datagov.ts",
     "db:seed": "tsx scripts/etl/seed-dev.ts"

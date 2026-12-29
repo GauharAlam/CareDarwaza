@@ -8,6 +8,7 @@ import {
 import {
   CELL_SIZE_KM,
   INDIA_BOUNDS,
+  haversineKm,
   isWithinIndiaBounds,
   parseCellId,
 } from "@/lib/geo/grid";
@@ -197,22 +198,6 @@ export function getExactCellBounds(cellId: string): ExactCellBounds | null {
   };
 }
 
-export function haversineKm(
-  lat1: number,
-  lng1: number,
-  lat2: number,
-  lng2: number,
-): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  const km = 6371.0 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(km * 100) / 100;
-}
-
 export function resolveStateMatchTerms(stateInput: string): string[] {
   const trimmed = stateInput.trim();
   const meta = findStateMeta(trimmed);
@@ -339,6 +324,7 @@ function mapSeedFacilityToSummary(
     pincode: f.pincode,
     latitude: f.latitude,
     longitude: f.longitude,
+    locationApproximate: false,
     distanceKm,
     phone: f.phone,
     emergencyPhone: f.emergencyPhone ?? null,
@@ -1175,6 +1161,8 @@ export function queryDemoStatsSummary(): StatsSummaryData {
     statesAndUtsCovered: statesSet.size,
     districtsCovered: districtsSet.size,
     gridCellsCount: dataset.mapGridCells.length,
+    bloodSearchAvailable: true,
+    doctorSearchAvailable: true,
     lastSyncedAt,
   };
 }

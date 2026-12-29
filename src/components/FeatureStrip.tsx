@@ -2,12 +2,15 @@
 
 import * as React from "react";
 import { Droplets, MapPin, ShieldCheck } from "lucide-react";
-import { FEATURE_PILLARS } from "@/lib/i18n/dictionary";
-import type { DisplayLang } from "@/lib/i18n/types";
+import { Badge } from "@/components/ui/badge";
+import { FEATURE_PILLARS, SITE_COPY } from "@/lib/i18n/dictionary";
+import { pickText, type DisplayLang } from "@/lib/i18n/types";
 import { cn } from "@/lib/utils";
+import type { DiscoveryMode } from "@/lib/validators";
 
 export interface FeatureStripProps {
   displayLang: DisplayLang;
+  comingSoonModes: ReadonlyArray<DiscoveryMode>;
 }
 
 const ACCENT_STYLES = {
@@ -25,7 +28,10 @@ const ACCENT_STYLES = {
   },
 } as const;
 
-export function FeatureStrip({ displayLang }: FeatureStripProps) {
+export function FeatureStrip({
+  displayLang,
+  comingSoonModes,
+}: FeatureStripProps) {
   return (
     <section
       aria-label="Platform pillars"
@@ -38,13 +44,20 @@ export function FeatureStrip({ displayLang }: FeatureStripProps) {
             key={pillar.id}
             className="flex min-w-0 flex-col gap-3 rounded-2xl border border-[#E3ECF7] bg-white p-5 shadow-xs transition-shadow hover:shadow-md"
           >
-            <div
-              className={cn(
-                "inline-flex size-10 shrink-0 items-center justify-center rounded-xl border",
-                ring,
-              )}
-            >
-              <Icon className="size-5" strokeWidth={1.8} aria-hidden="true" />
+            <div className="flex items-center justify-between gap-2">
+              <div
+                className={cn(
+                  "inline-flex size-10 shrink-0 items-center justify-center rounded-xl border",
+                  ring,
+                )}
+              >
+                <Icon className="size-5" strokeWidth={1.8} aria-hidden="true" />
+              </div>
+              {pillar.id !== "grid" && comingSoonModes.includes(pillar.id) ? (
+                <Badge variant="warning">
+                  {pickText(SITE_COPY.comingSoon, displayLang)}
+                </Badge>
+              ) : null}
             </div>
 
             <div className="space-y-1.5">

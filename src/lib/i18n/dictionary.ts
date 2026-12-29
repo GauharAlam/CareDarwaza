@@ -54,6 +54,17 @@ export const SITE_COPY = {
   legendSelected: { en: "Active cell", hi: "चयनित क्षेत्र" },
   viewDetails: { en: "View details", hi: "विवरण देखें" },
   callNow: { en: "Call", hi: "कॉल करें" },
+  phoneUnavailable: {
+    en: "Phone not available",
+    hi: "फ़ोन नंबर उपलब्ध नहीं",
+  },
+  approximateLocation: { en: "Approximate location", hi: "अनुमानित स्थान" },
+  approximateLocationNote: {
+    en: "The government record has no exact map position, so this hospital is placed by its PIN code area. Check the address before you travel.",
+    hi: "सरकारी रिकॉर्ड में सटीक मानचित्र स्थान नहीं है, इसलिए यह अस्पताल पिन कोड क्षेत्र के अनुसार दिखाया गया है। जाने से पहले पता जाँच लें।",
+  },
+  comingSoon: { en: "Coming soon", hi: "जल्द आ रहा है" },
+  comingSoonShort: { en: "Soon", hi: "जल्द" },
   verified: { en: "Verified", hi: "सत्यापित" },
   ayushman: { en: "PM-JAY", hi: "आयुष्मान" },
   staleWarning: {
@@ -110,6 +121,45 @@ export const MODE_COPY: Record<
     summaryHi: (n) => `तुरंत जाँच के लिए ${n.toLocaleString("en-IN")} पंजीकृत डॉक्टर रिकॉर्ड`,
     placeholderEn: "Doctor name, NMC/SMC reg. no. (e.g. DMC-48219), or city…",
     placeholderHi: "डॉक्टर का नाम, NMC/SMC पंजीकरण सं. या शहर…",
+  },
+};
+
+/**
+ * Shown while a mode has neither a live provider nor stored records. Points to
+ * the official source so nobody is left without a next step.
+ */
+export const COMING_SOON_COPY: Record<
+  Exclude<DiscoveryMode, "nearby">,
+  {
+    title: BilingualText;
+    body: BilingualText;
+    linkLabel: BilingualText;
+    href: string;
+  }
+> = {
+  blood: {
+    title: {
+      en: "Blood search is coming soon.",
+      hi: "रक्त खोज जल्द आ रही है।",
+    },
+    body: {
+      en: "We do not have live blood stock yet. If you need blood now, check the government e-RaktKosh portal or call 104.",
+      hi: "हमारे पास अभी लाइव रक्त स्टॉक नहीं है। अभी रक्त चाहिए तो सरकारी e-RaktKosh पोर्टल देखें या 104 पर कॉल करें।",
+    },
+    linkLabel: { en: "Open e-RaktKosh", hi: "e-RaktKosh खोलें" },
+    href: "https://eraktkosh.mohfw.gov.in/",
+  },
+  doctor: {
+    title: {
+      en: "Doctor checks are coming soon.",
+      hi: "डॉक्टर सत्यापन जल्द आ रहा है।",
+    },
+    body: {
+      en: "We are not connected to the medical register yet. You can check a doctor’s registration on the National Medical Commission website.",
+      hi: "हम अभी मेडिकल रजिस्टर से नहीं जुड़े हैं। डॉक्टर का पंजीकरण राष्ट्रीय चिकित्सा आयोग की वेबसाइट पर जाँच सकते हैं।",
+    },
+    linkLabel: { en: "Open NMC register", hi: "NMC रजिस्टर खोलें" },
+    href: "https://www.nmc.org.in/information-desk/indian-medical-register/",
   },
 };
 

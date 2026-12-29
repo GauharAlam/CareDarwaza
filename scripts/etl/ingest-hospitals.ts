@@ -31,7 +31,7 @@ interface NormalizedFacilityRow {
   pincode: string;
   latitude: number;
   longitude: number;
-  phone: string;
+  phone: string | null;
   emergencyPhone: string | null;
   website: string | null;
   hasEmergency: boolean;
@@ -152,6 +152,7 @@ async function flushChunk(
         "pincode" = EXCLUDED."pincode",
         "latitude" = EXCLUDED."latitude",
         "longitude" = EXCLUDED."longitude",
+        "location_approximate" = false,
         "phone" = EXCLUDED."phone",
         "emergency_phone" = EXCLUDED."emergency_phone",
         "website" = EXCLUDED."website",
@@ -197,6 +198,7 @@ async function flushChunk(
         "pincode" = EXCLUDED."pincode",
         "latitude" = EXCLUDED."latitude",
         "longitude" = EXCLUDED."longitude",
+        "location_approximate" = false,
         "phone" = EXCLUDED."phone",
         "has_emergency" = EXCLUDED."has_emergency",
         "has_icu" = EXCLUDED."has_icu",
@@ -339,7 +341,7 @@ async function main(): Promise<void> {
         pincode,
         latitude: Number(lat.toFixed(6)),
         longitude: Number(lng.toFixed(6)),
-        phone: (record.phone ?? "").trim() || "108",
+        phone: (record.phone ?? "").trim() || null,
         emergencyPhone: (record.emergency_phone ?? "").trim() || null,
         website: toSafeHttpUrl(record.website),
         hasEmergency: parseBooleanFlag(record.has_emergency),

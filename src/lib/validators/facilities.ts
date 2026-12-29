@@ -130,8 +130,11 @@ export const facilitySummarySchema = z.object({
   pincode: z.string().min(6).max(6),
   latitude: z.number().finite(),
   longitude: z.number().finite(),
+  /** True when the coordinates are only the centre of the PIN code area. */
+  locationApproximate: z.boolean(),
+  /** Null without a search origin, and always null for approximate locations. */
   distanceKm: z.number().nonnegative().nullable(),
-  phone: z.string().min(1),
+  phone: z.string().min(1).nullable(),
   emergencyPhone: z.string().nullable(),
   isVerified: z.boolean(),
   ayushmanEmpaneled: z.boolean(),

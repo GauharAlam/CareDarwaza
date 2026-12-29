@@ -46,8 +46,9 @@ interface FacilityRow {
   pincode: string;
   latitude: number;
   longitude: number;
+  location_approximate: boolean;
   distance_km: number | null;
-  phone: string;
+  phone: string | null;
   emergency_phone: string | null;
   is_verified: boolean;
   verified_at: Date | string | null;
@@ -146,11 +147,12 @@ function mapFacilityRowToSummary(row: FacilityRow): FacilitySummary {
     pincode: row.pincode,
     latitude: Number(row.latitude),
     longitude: Number(row.longitude),
+    locationApproximate: Boolean(row.location_approximate),
     distanceKm:
       row.distance_km === null || row.distance_km === undefined
         ? null
         : Number(row.distance_km),
-    phone: row.phone,
+    phone: row.phone ?? null,
     emergencyPhone: row.emergency_phone ?? null,
     isVerified: Boolean(row.is_verified),
     ayushmanEmpaneled: Boolean(row.ayushman_empaneled),
@@ -347,17 +349,23 @@ export async function searchFacilities(
     }
 
     const whereClause = Prisma.join(conditions, " AND ");
-    const distanceSelect =
+    const originDistance =
       hasGps && query.lat !== undefined && query.lng !== undefined
-        ? Prisma.sql`ROUND((ST_Distance(f.geom, ST_SetSRID(ST_MakePoint(${query.lng}, ${query.lat}), 4326)::geography) / 1000.0)::numeric, 2)::double precision AS distance_km`
-        : Prisma.sql`NULL::double precision AS distance_km`;
+        ? Prisma.sql`ST_Distance(f.geom, ST_SetSRID(ST_MakePoint(${query.lng}, ${query.lat}), 4326)::geography)`
+        : null;
+    // A PIN code centre can be several km off, so approximate rows never get a
+    // distance figure.
+    const distanceSelect = originDistance
+      ? Prisma.sql`CASE WHEN f.location_approximate THEN NULL ELSE ROUND((${originDistance} / 1000.0)::numeric, 2)::double precision END AS distance_km`
+      : Prisma.sql`NULL::double precision AS distance_km`;
 
     const effectiveSort = query.sort ?? (hasGps ? "distance" : "relevance");
     let orderClause: Prisma.Sql;
     switch (effectiveSort) {
       case "distance":
-        orderClause = hasGps
-          ? Prisma.sql`ORDER BY distance_km ASC NULLS LAST, f.is_verified DESC, f.total_beds DESC`
+        // Precisely located hospitals first, then approximate ones by PIN area.
+        orderClause = originDistance
+          ? Prisma.sql`ORDER BY f.location_approximate ASC, ${originDistance} ASC, f.is_verified DESC, f.total_beds DESC`
           : Prisma.sql`ORDER BY f.is_verified DESC, f.total_beds DESC`;
         break;
       case "verified":
@@ -381,7 +389,7 @@ export async function searchFacilities(
         SELECT
           f.id, f.slug, f.name, f.name_hi, f.facility_type,
           f.address_en, f.address_hi, f.city, f.district, f.state, f.pincode,
-          f.latitude, f.longitude, ${distanceSelect},
+          f.latitude, f.longitude, f.location_approximate, ${distanceSelect},
           f.phone, f.emergency_phone, f.is_verified, f.verified_at,
           f.has_emergency, f.has_icu, f.has_blood_bank, f.has_delivery,
           f.has_pediatrics, f.has_dialysis, f.is_24x7,
@@ -496,7 +504,8 @@ export async function findFacilityDetail(
       SELECT
         f.id, f.slug, f.hfr_id, f.name, f.name_hi, f.tagline_en, f.tagline_hi,
         f.facility_type, f.address_en, f.address_hi, f.city, f.district, f.state,
-        f.pincode, f.latitude, f.longitude, NULL::double precision AS distance_km,
+        f.pincode, f.latitude, f.longitude, f.location_approximate,
+        NULL::double precision AS distance_km,
         f.phone, f.emergency_phone, f.website, f.is_verified, f.verified_at,
         f.has_emergency, f.has_icu, f.has_blood_bank, f.has_delivery,
         f.has_pediatrics, f.has_dialysis, f.is_24x7,
@@ -559,6 +568,9 @@ export async function findFacilityDetail(
           other.has_emergency
         FROM facilities other
         WHERE other.id <> ${row.id}
+          -- "Nearby" needs a precise position on both sides.
+          AND other.location_approximate = false
+          AND ${row.location_approximate} = false
           AND ST_DWithin(
             other.geom,
             ST_SetSRID(ST_MakePoint(${row.longitude}, ${row.latitude}), 4326)::geography,

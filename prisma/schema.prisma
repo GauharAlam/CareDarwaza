@@ -61,50 +61,53 @@ enum VerificationStatus {
 }
 
 model Facility {
-  id                String                                @id @default(cuid())
-  slug              String                                @unique
-  hfrId             String?                               @unique @map("hfr_id")
-  name              String
-  nameHi            String                                @map("name_hi")
-  taglineEn         String?                               @map("tagline_en")
-  taglineHi         String?                               @map("tagline_hi")
-  facilityType      FacilityType                          @map("facility_type")
-  addressEn         String                                @map("address_en")
-  addressHi         String                                @map("address_hi")
-  city              String
-  district          String
-  state             String
-  pincode           String
-  latitude          Float
-  longitude         Float
-  geom              Unsupported("geography(Point, 4326)")?
-  phone             String
-  emergencyPhone    String?                               @map("emergency_phone")
-  website           String?
-  isVerified        Boolean                               @default(false) @map("is_verified")
-  verifiedAt        DateTime?                             @map("verified_at")
-  hasEmergency      Boolean                               @default(false) @map("has_emergency")
-  hasIcu            Boolean                               @default(false) @map("has_icu")
-  hasBloodBank      Boolean                               @default(false) @map("has_blood_bank")
-  hasDelivery       Boolean                               @default(false) @map("has_delivery")
-  hasPediatrics     Boolean                               @default(false) @map("has_pediatrics")
-  hasDialysis       Boolean                               @default(false) @map("has_dialysis")
-  is24x7            Boolean                               @default(false) @map("is_24x7")
-  ayushmanEmpaneled Boolean                               @default(false) @map("ayushman_empaneled")
-  abdmIntegrated    Boolean                               @default(false) @map("abdm_integrated")
-  totalBeds         Int                                   @default(0) @map("total_beds")
-  icuBeds           Int                                   @default(0) @map("icu_beds")
-  ventilators       Int                                   @default(0)
-  schemes           String[]                              @default([])
-  specialties       String[]                              @default([])
-  rating            Float?
-  source            String                                @default("data.gov.in")
-  sourceDatasetId   String?                               @map("source_dataset_id")
-  sourceRecordId    String?                               @map("source_record_id")
-  license           String                                @default("GODL-India")
-  ingestedAt        DateTime                              @default(now()) @map("ingested_at")
-  createdAt         DateTime                              @default(now()) @map("created_at")
-  updatedAt         DateTime                              @updatedAt @map("updated_at")
+  id                  String                                 @id @default(cuid())
+  slug                String                                 @unique
+  hfrId               String?                                @unique @map("hfr_id")
+  name                String
+  nameHi              String                                 @map("name_hi")
+  taglineEn           String?                                @map("tagline_en")
+  taglineHi           String?                                @map("tagline_hi")
+  facilityType        FacilityType                           @map("facility_type")
+  addressEn           String                                 @map("address_en")
+  addressHi           String                                 @map("address_hi")
+  city                String
+  district            String
+  state               String
+  pincode             String
+  latitude            Float
+  longitude           Float
+  /// True when latitude/longitude is only the centre of the PIN code area.
+  locationApproximate Boolean                                @default(false) @map("location_approximate")
+  geom                Unsupported("geography(Point, 4326)")?
+  /// Null when the source has no number. Never store a national helpline here.
+  phone               String?
+  emergencyPhone      String?                                @map("emergency_phone")
+  website             String?
+  isVerified          Boolean                                @default(false) @map("is_verified")
+  verifiedAt          DateTime?                              @map("verified_at")
+  hasEmergency        Boolean                                @default(false) @map("has_emergency")
+  hasIcu              Boolean                                @default(false) @map("has_icu")
+  hasBloodBank        Boolean                                @default(false) @map("has_blood_bank")
+  hasDelivery         Boolean                                @default(false) @map("has_delivery")
+  hasPediatrics       Boolean                                @default(false) @map("has_pediatrics")
+  hasDialysis         Boolean                                @default(false) @map("has_dialysis")
+  is24x7              Boolean                                @default(false) @map("is_24x7")
+  ayushmanEmpaneled   Boolean                                @default(false) @map("ayushman_empaneled")
+  abdmIntegrated      Boolean                                @default(false) @map("abdm_integrated")
+  totalBeds           Int                                    @default(0) @map("total_beds")
+  icuBeds             Int                                    @default(0) @map("icu_beds")
+  ventilators         Int                                    @default(0)
+  schemes             String[]                               @default([])
+  specialties         String[]                               @default([])
+  rating              Float?
+  source              String                                 @default("data.gov.in")
+  sourceDatasetId     String?                                @map("source_dataset_id")
+  sourceRecordId      String?                                @map("source_record_id")
+  license             String                                 @default("GODL-India")
+  ingestedAt          DateTime                               @default(now()) @map("ingested_at")
+  createdAt           DateTime                               @default(now()) @map("created_at")
+  updatedAt           DateTime                               @updatedAt @map("updated_at")
 
   bloodCentres BloodCentre[]
   doctors      Doctor[]
@@ -117,15 +120,15 @@ model Facility {
 }
 
 model BloodCentre {
-  id             String                                @id @default(cuid())
-  slug           String                                @unique
-  externalCode   String?                               @unique @map("external_code")
-  facilityId     String?                               @map("facility_id")
+  id             String                                 @id @default(cuid())
+  slug           String                                 @unique
+  externalCode   String?                                @unique @map("external_code")
+  facilityId     String?                                @map("facility_id")
   name           String
-  nameHi         String                                @map("name_hi")
-  category       BloodCentreCategory                   @default(GOVERNMENT)
-  addressEn      String                                @map("address_en")
-  addressHi      String                                @map("address_hi")
+  nameHi         String                                 @map("name_hi")
+  category       BloodCentreCategory                    @default(GOVERNMENT)
+  addressEn      String                                 @map("address_en")
+  addressHi      String                                 @map("address_hi")
   city           String
   district       String
   state          String
@@ -134,14 +137,14 @@ model BloodCentre {
   longitude      Float
   geom           Unsupported("geography(Point, 4326)")?
   phone          String
-  emergencyPhone String?                               @map("emergency_phone")
-  licenseNumber  String?                               @map("license_number")
-  is24x7         Boolean                               @default(false) @map("is_24x7")
-  isVerified     Boolean                               @default(false) @map("is_verified")
-  source         String                                @default("ERAKTKOSH_SYNC")
-  lastSyncedAt   DateTime?                             @map("last_synced_at")
-  createdAt      DateTime                              @default(now()) @map("created_at")
-  updatedAt      DateTime                              @updatedAt @map("updated_at")
+  emergencyPhone String?                                @map("emergency_phone")
+  licenseNumber  String?                                @map("license_number")
+  is24x7         Boolean                                @default(false) @map("is_24x7")
+  isVerified     Boolean                                @default(false) @map("is_verified")
+  source         String                                 @default("ERAKTKOSH_SYNC")
+  lastSyncedAt   DateTime?                              @map("last_synced_at")
+  createdAt      DateTime                               @default(now()) @map("created_at")
+  updatedAt      DateTime                               @updatedAt @map("updated_at")
 
   facility Facility?    @relation(fields: [facilityId], references: [id], onDelete: SetNull)
   stocks   BloodStock[]
@@ -207,25 +210,25 @@ model Doctor {
 }
 
 model MapGridCell {
-  cellId            String                                @id @map("cell_id")
-  latIdx            Int                                   @map("lat_idx")
-  lngIdx            Int                                   @map("lng_idx")
-  centerLat         Float                                 @map("center_lat")
-  centerLng         Float                                 @map("center_lng")
+  cellId            String                                 @id @map("cell_id")
+  latIdx            Int                                    @map("lat_idx")
+  lngIdx            Int                                    @map("lng_idx")
+  centerLat         Float                                  @map("center_lat")
+  centerLng         Float                                  @map("center_lng")
   geom              Unsupported("geography(Point, 4326)")?
-  primaryState      String                                @map("primary_state")
-  primaryDistrict   String                                @map("primary_district")
-  primaryDistrictHi String                                @map("primary_district_hi")
-  facilityCount     Int                                   @default(0) @map("facility_count")
-  verifiedCount     Int                                   @default(0) @map("verified_count")
-  emergencyCount    Int                                   @default(0) @map("emergency_count")
-  bloodBankCount    Int                                   @default(0) @map("blood_bank_count")
-  icuCount          Int                                   @default(0) @map("icu_count")
-  deliveryCount     Int                                   @default(0) @map("delivery_count")
-  pediatricsCount   Int                                   @default(0) @map("pediatrics_count")
-  dialysisCount     Int                                   @default(0) @map("dialysis_count")
-  isIsland          Boolean                               @default(false) @map("is_island")
-  updatedAt         DateTime                              @updatedAt @map("updated_at")
+  primaryState      String                                 @map("primary_state")
+  primaryDistrict   String                                 @map("primary_district")
+  primaryDistrictHi String                                 @map("primary_district_hi")
+  facilityCount     Int                                    @default(0) @map("facility_count")
+  verifiedCount     Int                                    @default(0) @map("verified_count")
+  emergencyCount    Int                                    @default(0) @map("emergency_count")
+  bloodBankCount    Int                                    @default(0) @map("blood_bank_count")
+  icuCount          Int                                    @default(0) @map("icu_count")
+  deliveryCount     Int                                    @default(0) @map("delivery_count")
+  pediatricsCount   Int                                    @default(0) @map("pediatrics_count")
+  dialysisCount     Int                                    @default(0) @map("dialysis_count")
+  isIsland          Boolean                                @default(false) @map("is_island")
+  updatedAt         DateTime                               @updatedAt @map("updated_at")
 
   @@unique([latIdx, lngIdx])
   @@index([primaryState, primaryDistrict])

@@ -35,7 +35,7 @@ import {
 } from "@/hooks/useCareDarwazaApi";
 import { SITE_COPY } from "@/lib/i18n/dictionary";
 import { pickText, type DisplayLang } from "@/lib/i18n/types";
-import { toSafeHttpUrl, toSafeTelHref } from "@/lib/url-safety";
+import { pickDialableNumber, toSafeHttpUrl } from "@/lib/url-safety";
 import { cn } from "@/lib/utils";
 import type { BloodComponentEnum } from "@/lib/validators";
 
@@ -97,6 +97,8 @@ export function FacilityDetailDrawer({
 
   const envelope = detailQuery.data;
   const facility = envelope?.data.facility ?? null;
+  const emergencyDial = pickDialableNumber(facility?.emergencyPhone);
+  const primaryDial = emergencyDial ?? pickDialableNumber(facility?.phone);
   const bloodInventory = envelope?.data.bloodInventory ?? [];
   const doctors = envelope?.data.doctors ?? [];
   const nearbyFacilities = envelope?.data.nearbyFacilities ?? [];
@@ -262,20 +264,38 @@ export function FacilityDetailDrawer({
                   </span>
                 ) : null}
               </div>
+              {facility.locationApproximate ? (
+                <p
+                  className={cn(
+                    "mt-3 rounded-xl border border-[#FDBA74]/30 bg-[#1E3561]/80 px-3 py-2 text-xs leading-relaxed text-[#FDBA74]",
+                    displayLang === "hi" ? "font-devanagari" : "",
+                  )}
+                >
+                  {pickText(SITE_COPY.approximateLocationNote, displayLang)}
+                </p>
+              ) : null}
 
               <div className="mt-5 flex flex-wrap gap-2.5">
-                {toSafeTelHref(facility.emergencyPhone ?? facility.phone) ? (
+                {primaryDial ? (
                   <Button asChild size="sm" className="rounded-full">
-                    <a href={toSafeTelHref(facility.emergencyPhone ?? facility.phone)!}>
+                    <a href={primaryDial.href}>
                       <Phone className="size-3.5" aria-hidden="true" />
                       <span>
-                        {facility.emergencyPhone
-                          ? `Emergency ${facility.emergencyPhone}`
-                          : `Call ${facility.phone}`}
+                        {emergencyDial ? "Emergency" : "Call"}{" "}
+                        {primaryDial.label}
                       </span>
                     </a>
                   </Button>
-                ) : null}
+                ) : (
+                  <span
+                    className={cn(
+                      "inline-flex items-center rounded-full border border-white/15 px-3 py-1.5 text-xs font-medium text-[#CBD5E1]",
+                      displayLang === "hi" ? "font-devanagari" : "",
+                    )}
+                  >
+                    {pickText(SITE_COPY.phoneUnavailable, displayLang)}
+                  </span>
+                )}
                 <Button
                   asChild
                   size="sm"

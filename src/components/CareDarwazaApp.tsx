@@ -232,14 +232,28 @@ export function CareDarwazaApp() {
   // Live API queries via TanStack Query
   const statsQuery = useStatsSummaryQuery(apiLang);
   const statesQuery = useLocationsQuery(null, apiLang);
-  const bloodTickerQuery = useBloodTickerQuery(apiLang);
+
+  // Blood and doctor search stay "Coming soon" until the server reports a data
+  // source for them, then switch on without a code change.
+  const availability = statsQuery.data?.data ?? null;
+  const comingSoonModes = React.useMemo<DiscoveryMode[]>(() => {
+    if (!availability) return [];
+    const modes: DiscoveryMode[] = [];
+    if (!availability.bloodSearchAvailable) modes.push("blood");
+    if (!availability.doctorSearchAvailable) modes.push("doctor");
+    return modes;
+  }, [availability]);
+  const isComingSoon = comingSoonModes.includes(mode);
+  const bloodTickerQuery = useBloodTickerQuery(apiLang, {
+    enabled: availability?.bloodSearchAvailable ?? false,
+  });
 
   const mapGridQuery = useMapGridQuery({
     minLat: regionBounds.minLat,
     maxLat: regionBounds.maxLat,
     minLng: regionBounds.minLng,
     maxLng: regionBounds.maxLng,
-    mode,
+    mode: isComingSoon ? "nearby" : mode,
     filters: mode === "nearby" ? selectedFilters : [],
     group: mode === "blood" ? selectedBloodGroup : null,
     component: mode === "blood" ? selectedComponent : null,
@@ -280,7 +294,7 @@ export function CareDarwazaApp() {
       limit: RESULTS_PAGE_LIMIT,
       lang: apiLang,
     },
-    { enabled: mode === "blood" },
+    { enabled: mode === "blood" && !isComingSoon },
   );
 
   const doctorsQuery = useDoctorsQuery(
@@ -294,7 +308,7 @@ export function CareDarwazaApp() {
       limit: RESULTS_PAGE_LIMIT,
       lang: apiLang,
     },
-    { enabled: mode === "doctor" },
+    { enabled: mode === "doctor" && !isComingSoon },
   );
 
   const statesList = React.useMemo(
@@ -505,6 +519,7 @@ export function CareDarwazaApp() {
               displayLang={displayLang}
               mode={mode}
               onModeChange={setMode}
+              comingSoonModes={comingSoonModes}
               searchQuery={searchQuery}
               onSearchQueryChange={setSearchQuery}
               onSearchSubmit={handleSearchSubmit}
@@ -538,7 +553,7 @@ export function CareDarwazaApp() {
           <div className="flex min-w-0 flex-col lg:col-span-5">
             <IndiaDotMapCard
               displayLang={displayLang}
-              mode={mode}
+              mode={isComingSoon ? "nearby" : mode}
               cells={mapCells}
               totalCells={mapTotalCells}
               isLoading={mapGridQuery.isLoading}
@@ -547,36 +562,45 @@ export function CareDarwazaApp() {
               onRetry={() => void mapGridQuery.refetch()}
               meta={mapGridQuery.data?.meta ?? null}
               selectedCellId={selectedCellId}
-              onSelectCell={(cellId) => setSelectedCellId(cellId)}
+              onSelectCell={(cellId) => {
+                // Map dots are hospitals here, so show the hospital results.
+                if (isComingSoon) setMode("nearby");
+                setSelectedCellId(cellId);
+              }}
               activeRegionId={activeRegionId}
               onRegionChange={setActiveRegionId}
             />
           </div>
         </div>
 
-        <FeatureStrip displayLang={displayLang} />
-
-        <DirectoryResults
+        <FeatureStrip
           displayLang={displayLang}
-          mode={mode}
-          isLoading={isResultsLoading}
-          isFetching={isResultsFetching}
-          errorMessage={resultsErrorMessage}
-          errorMessageHi={resultsErrorMessageHi}
-          onRetry={handleRetryResults}
-          meta={activeListMeta}
-          pagination={activeListMeta?.pagination ?? null}
-          onPageChange={handlePageChange}
-          facilities={facilitiesQuery.data?.data.items ?? []}
-          bloodStocks={bloodQuery.data?.data.items ?? []}
-          bloodSummary={bloodQuery.data?.data.summary ?? null}
-          doctors={doctorsQuery.data?.data.items ?? []}
-          selectedCellLabel={selectedCellLabel}
-          hasActiveFilters={hasActiveFilters}
-          onClearCell={() => setSelectedCellId(null)}
-          onClearAllFilters={handleClearAllFilters}
-          onOpenFacility={setActiveFacilityIdOrSlug}
+          comingSoonModes={comingSoonModes}
         />
+
+        {isComingSoon ? null : (
+          <DirectoryResults
+            displayLang={displayLang}
+            mode={mode}
+            isLoading={isResultsLoading}
+            isFetching={isResultsFetching}
+            errorMessage={resultsErrorMessage}
+            errorMessageHi={resultsErrorMessageHi}
+            onRetry={handleRetryResults}
+            meta={activeListMeta}
+            pagination={activeListMeta?.pagination ?? null}
+            onPageChange={handlePageChange}
+            facilities={facilitiesQuery.data?.data.items ?? []}
+            bloodStocks={bloodQuery.data?.data.items ?? []}
+            bloodSummary={bloodQuery.data?.data.summary ?? null}
+            doctors={doctorsQuery.data?.data.items ?? []}
+            selectedCellLabel={selectedCellLabel}
+            hasActiveFilters={hasActiveFilters}
+            onClearCell={() => setSelectedCellId(null)}
+            onClearAllFilters={handleClearAllFilters}
+            onOpenFacility={setActiveFacilityIdOrSlug}
+          />
+        )}
       </main>
 
       {/* Emergency Helplines Footer */}

@@ -52,15 +52,27 @@ npx prisma migrate deploy
 npx prisma migrate status
 ```
 
+> **Release migration 4 and its code together.** New code on the old schema returns 503 (it reads `facilities.location_approximate`). Older code on the new schema returns 500 for hospitals whose phone is `NULL`. Apply the migration, then deploy straight away.
+
 Expected applied migrations:
 1. `20261229000000_init_caredarwaza` (`postgis`, `pg_trgm`, tables, GIST, initial GIN, triggers, India bbox checks)
 2. `20261229120000_hardening_indexes` (functional `LOWER()`/`UPPER()` B-tree, `(latitude, longitude)`, partial positive stock, additional `gin_trgm_ops` indexes)
+3. `20261229130000_enable_rls_and_lock_data_api` (row-level security, no direct Data API access)
+4. `20261229140000_approximate_location_and_optional_phone` (`location_approximate` flag; missing phone numbers become `NULL` instead of `108`)
 
 ---
 
 ## 4. Load Real `data.gov.in` CSV & Build the 25 km Grid
 
 1. Download the official National Identification Number (**NIN**) / **data.gov.in** Health Facilities CSV (GODL-India license) and save it locally under `./data/nin-hospitals.csv` (`/data/` is git-ignored).
+   Or pull the National Hospital Directory straight from the data.gov.in API (needs `DATA_GOV_IN_API_KEY`):
+
+   ```bash
+   npm run sync:datagov -- --dry-run   # counts only, writes nothing
+   npm run sync:datagov && npm run etl:grid
+   ```
+
+   About two thirds of those rows have no coordinates. They are placed at the centre of their PIN code area using `scripts/etl/data/pincode-centroids.csv` and flagged `location_approximate`, and the app then shows no distance for them. Rows whose coordinates are more than 50 km from their own PIN code area are treated the same way. The table is built from India Post's All India Pincode Directory (data.gov.in, GODL-India). Refresh it with `npm run etl:pincodes`.
 2. Run the streaming ETL ingestion + PostGIS `ST_SnapToGrid` rebuild:
 
 ```bash

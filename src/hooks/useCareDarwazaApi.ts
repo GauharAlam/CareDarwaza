@@ -356,7 +356,10 @@ export function useBloodQuery(
   });
 }
 
-export function useBloodTickerQuery(lang: Lang) {
+export function useBloodTickerQuery(
+  lang: Lang,
+  options?: { enabled?: boolean },
+) {
   return useBloodQuery(
     {
       inStockOnly: true,
@@ -365,7 +368,7 @@ export function useBloodTickerQuery(lang: Lang) {
       limit: 10,
       lang,
     },
-    { enabled: true },
+    { enabled: options?.enabled ?? true },
   );
 }
 

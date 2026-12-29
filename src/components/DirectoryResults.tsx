@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SITE_COPY } from "@/lib/i18n/dictionary";
 import { pickText, type DisplayLang } from "@/lib/i18n/types";
+import { pickDialableNumber } from "@/lib/url-safety";
 import { cn } from "@/lib/utils";
 import type {
   ApiMeta,
@@ -362,7 +363,9 @@ export function DirectoryResults({
         <>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {mode === "nearby"
-              ? facilities.map((fac) => (
+              ? facilities.map((fac) => {
+                  const dial = pickDialableNumber(fac.emergencyPhone, fac.phone);
+                  return (
                   <article
                     key={fac.id}
                     className="group flex min-w-0 flex-col justify-between rounded-2xl border border-[#E3ECF7] bg-white p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#14B8A6]/50 hover:shadow-md"
@@ -386,6 +389,19 @@ export function DirectoryResults({
                         {fac.distanceKm !== null ? (
                           <span className="text-xs font-bold text-[#0F766E]">
                             {fac.distanceKm.toFixed(1)} km
+                          </span>
+                        ) : fac.locationApproximate ? (
+                          <span
+                            title={pickText(
+                              SITE_COPY.approximateLocationNote,
+                              displayLang,
+                            )}
+                            className={cn(
+                              "text-[11px] font-semibold text-slate-500",
+                              displayLang === "hi" ? "font-devanagari" : "",
+                            )}
+                          >
+                            {pickText(SITE_COPY.approximateLocation, displayLang)}
                           </span>
                         ) : null}
                       </div>
@@ -483,25 +499,34 @@ export function DirectoryResults({
                           <ArrowUpRight className="size-3.5" aria-hidden="true" />
                         </Link>
                       </Button>
-                      <Button
-                        asChild
-                        variant="outline"
-                        size="sm"
-                        className="rounded-xl px-2.5"
-                      >
-                        <a
-                          href={`tel:${fac.emergencyPhone ?? fac.phone}`}
-                          aria-label={`Call ${fac.name}`}
+                      {dial ? (
+                        <Button
+                          asChild
+                          variant="outline"
+                          size="sm"
+                          className="rounded-xl px-2.5"
                         >
-                          <Phone className="size-3.5" aria-hidden="true" />
-                          <span className="sr-only sm:not-sr-only">
-                            {pickText(SITE_COPY.callNow, displayLang)}
-                          </span>
-                        </a>
-                      </Button>
+                          <a href={dial.href} aria-label={`Call ${fac.name}`}>
+                            <Phone className="size-3.5" aria-hidden="true" />
+                            <span className="sr-only sm:not-sr-only">
+                              {pickText(SITE_COPY.callNow, displayLang)}
+                            </span>
+                          </a>
+                        </Button>
+                      ) : (
+                        <span
+                          className={cn(
+                            "w-full text-xs text-slate-500",
+                            displayLang === "hi" ? "font-devanagari" : "",
+                          )}
+                        >
+                          {pickText(SITE_COPY.phoneUnavailable, displayLang)}
+                        </span>
+                      )}
                     </div>
                   </article>
-                ))
+                  );
+                })
               : null}
 
             {mode === "blood"

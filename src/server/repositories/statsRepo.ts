@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { findStateMeta } from "@/data/states-metadata";
+import { getServerEnv } from "@/lib/env";
 import {
   locationsDataSchema,
   statsSummaryDataSchema,
@@ -33,6 +34,8 @@ interface StatsSummaryRow {
   states_and_uts_covered: number;
   districts_covered: number;
   grid_cells_count: number;
+  has_blood_stock: boolean;
+  has_doctors: boolean;
   last_synced_at: Date | string | null;
 }
 
@@ -96,6 +99,8 @@ export async function getStatsSummary(): Promise<
         (SELECT COUNT(DISTINCT LOWER(state))::int FROM facilities) AS states_and_uts_covered,
         (SELECT COUNT(DISTINCT (LOWER(state) || '|' || LOWER(district)))::int FROM facilities) AS districts_covered,
         (SELECT COUNT(*)::int FROM map_grid_cells) AS grid_cells_count,
+        EXISTS (SELECT 1 FROM blood_stock) AS has_blood_stock,
+        EXISTS (SELECT 1 FROM doctors) AS has_doctors,
         GREATEST(
           (SELECT MAX(ingested_at) FROM facilities),
           (SELECT MAX(last_updated_at) FROM blood_stock),
@@ -104,6 +109,7 @@ export async function getStatsSummary(): Promise<
     `);
 
     const row = rows[0];
+    const env = getServerEnv();
     const data = statsSummaryDataSchema.parse({
       totalFacilities: Math.max(0, Number(row?.total_facilities ?? 0)),
       verifiedFacilities: Math.max(0, Number(row?.verified_facilities ?? 0)),
@@ -118,6 +124,10 @@ export async function getStatsSummary(): Promise<
       statesAndUtsCovered: Math.max(0, Number(row?.states_and_uts_covered ?? 0)),
       districtsCovered: Math.max(0, Number(row?.districts_covered ?? 0)),
       gridCellsCount: Math.max(0, Number(row?.grid_cells_count ?? 0)),
+      bloodSearchAvailable:
+        Boolean(env.GOV_BLOOD_API_URL) || Boolean(row?.has_blood_stock),
+      doctorSearchAvailable:
+        Boolean(env.NMC_API_URL) || Boolean(row?.has_doctors),
       lastSyncedAt: toIsoString(row?.last_synced_at ?? null),
     });
 
