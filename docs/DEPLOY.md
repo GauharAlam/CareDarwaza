@@ -78,14 +78,16 @@ After migration 5, run `npm run sync:datagov` once. Until then, hospitals of unk
    About two thirds of those rows have no coordinates. They are placed at the centre of their PIN code area using `scripts/etl/data/pincode-centroids.csv` and flagged `location_approximate`, and the app then shows no distance for them. Rows whose coordinates are more than 50 km from their own PIN code area are treated the same way. The table is built from India Post's All India Pincode Directory (data.gov.in, GODL-India). Refresh it with `npm run etl:pincodes`.
    The same applies to points that are clearly a city or town default (shared by 3 or more PIN codes, or by 4 or more different hospitals) and to points that lie in another state.
 
-   **Delhi:** the data.gov.in directory has no hospital in Delhi. Import them from OpenStreetMap:
+   **OpenStreetMap:** the government list has no hospital in Delhi and misses many private ones, so hospitals for all of India also come from OpenStreetMap. Refresh both sources together:
 
    ```bash
-   npm run sync:osm-delhi -- --dry-run
-   npm run sync:osm-delhi && npm run etl:grid
+   npm run sync:osm -- --dry-run     # counts only, writes nothing
+   npm run sync:hospitals            # data.gov.in, then OpenStreetMap, then the map grid
    ```
 
-   These rows are licensed under ODbL, so keep the "© OpenStreetMap contributors" credit on the site. Deploy the app before the first import: older code returns 500 for hospitals without a PIN code.
+   Always run `sync:osm` after `sync:datagov`. A hospital in both lists is kept once: the government row gains the exact position, phone and website from the map, and `sync:datagov` alone would undo that. The rows are licensed under ODbL, so keep the "© OpenStreetMap contributors" credit on the site.
+
+   `npm run etl:website-phones` looks for missing phone numbers on the hospitals' own websites and saves them in `scripts/etl/data/website-phones.csv`; `sync:osm` applies them.
 2. Run the streaming ETL ingestion + PostGIS `ST_SnapToGrid` rebuild:
 
 ```bash

@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import { CELL_SIZE_KM, INDIA_BOUNDS } from "@/lib/geo/grid";
+import { loadEnvLocalIfMissing } from "../load-env";
 
 const KM_PER_DEG_LAT = 110.574;
 const KM_PER_DEG_LNG_EQ = 111.32;
@@ -15,12 +16,15 @@ interface CountResult {
  * into deterministic ~25 km cells (`g25_<latIdx>_<lngIdx>`).
  */
 async function main(): Promise<void> {
+  loadEnvLocalIfMissing();
   if (!process.env.DATABASE_URL) {
     console.error("DATABASE_URL is required to run build-map-grid.");
     process.exit(1);
   }
 
-  const prisma = new PrismaClient();
+  const prisma = new PrismaClient({
+    datasourceUrl: process.env.DIRECT_URL || process.env.DATABASE_URL,
+  });
   const halfLat = D_LAT / 2;
 
   try {
@@ -171,7 +175,7 @@ async function main(): Promise<void> {
           "is_island" = EXCLUDED."is_island",
           "updated_at" = NOW()
       `);
-    });
+    }, { timeout: 60_000 });
 
     const rows = await prisma.$queryRaw<CountResult[]>(
       Prisma.sql`SELECT COUNT(*)::bigint AS count FROM "map_grid_cells"`,

@@ -18,7 +18,9 @@
     "etl:grid": "tsx scripts/etl/build-map-grid.ts",
     "reports": "tsx scripts/reports/review-reports.ts",
     "sync:datagov": "tsx scripts/etl/sync-datagov.ts",
-    "sync:osm-delhi": "tsx scripts/etl/sync-osm-delhi.ts",
+    "sync:osm": "tsx scripts/etl/sync-osm.ts",
+    "sync:hospitals": "npm run sync:datagov && npm run sync:osm && npm run etl:grid",
+    "etl:website-phones": "UV_THREADPOOL_SIZE=64 tsx scripts/etl/find-website-phones.ts",
     "db:seed": "tsx scripts/etl/seed-dev.ts"
   },
   "keywords": [],
